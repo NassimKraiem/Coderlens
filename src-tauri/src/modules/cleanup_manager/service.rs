@@ -19,6 +19,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
 pub fn cleanup(
     root: &str,
     paths: &[String],
+    dry_run: bool,
     on_progress: &mut dyn FnMut(CleanupProgress),
 ) -> Result<CleanupResult, String> {
     let started = Instant::now();
@@ -130,9 +131,20 @@ pub fn cleanup(
                         name: candidate.name,
                         size_bytes: artifact.size_bytes,
                         status: CleanupItemStatus::Skipped,
-                        reason: Some(
-                            "The path changed or became a symbolic link before removal".to_string(),
-                        ),
+                        reason: Some(if dry_run {
+                            "The path is missing or is a symbolic link".to_string()
+                        } else {
+                            "The path changed or became a symbolic link before removal".to_string()
+                        }),
+                    }
+                } else if dry_run {
+                    freed_bytes += artifact.size_bytes;
+                    CleanupItem {
+                        path: candidate.display_path,
+                        name: candidate.name,
+                        size_bytes: artifact.size_bytes,
+                        status: CleanupItemStatus::WouldRemove,
+                        reason: None,
                     }
                 } else {
                     let removal = if artifact.kind == ArtifactKind::Directory {
@@ -179,6 +191,7 @@ pub fn cleanup(
 
     Ok(CleanupResult {
         root: display_root.to_string_lossy().into_owned(),
+        dry_run,
         requested: total,
         removed,
         failed,
@@ -283,8 +296,16 @@ pub async fn run(
                 let _ = progress_app.emit("cleanup-progress", progress);
             }
         };
-        cleanup(&root, &paths, &mut on_progress)
+        cleanup(&root, &paths, false, &mut on_progress)
     })
     .await
     .map_err(|err| format!("Cleanup task failed: {err}"))?
+}
+
+/// Validates and measures a cleanup selection without deleting anything.
+/// No progress events are emitted so an in-flight cleanup UI is unaffected.
+pub async fn preview(root: String, paths: Vec<String>) -> Result<CleanupResult, String> {
+    tauri::async_runtime::spawn_blocking(move || cleanup(&root, &paths, true, &mut |_| {}))
+        .await
+        .map_err(|err| format!("Cleanup preview task failed: {err}"))?
 }

@@ -26,6 +26,11 @@ export const ECOSYSTEM_LABELS: Record<Ecosystem, string> = {
   unity: "Unity",
   unreal: "Unreal Engine",
   mobile: "Mobile",
+  native: "C/C++ / Native build tools",
+  infrastructure: "Infrastructure / DevOps",
+  swift: "Swift",
+  php: "PHP",
+  ruby: "Ruby",
   general: "General",
 };
 
@@ -39,6 +44,11 @@ export const ECOSYSTEM_SHORT_LABELS: Record<Ecosystem, string> = {
   unity: "Unity",
   unreal: "Unreal",
   mobile: "Mobile",
+  native: "Native",
+  infrastructure: "Infra",
+  swift: "Swift",
+  php: "PHP",
+  ruby: "Ruby",
   general: "General",
 };
 

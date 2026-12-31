@@ -1,18 +1,42 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Toaster } from "sonner";
 import { AppHeader, type FeatureId } from "@/app/AppHeader";
-import { CleanupManagerPage } from "@/features/cleanup-manager";
 import { GitExplorerPage } from "@/features/git-explorer";
 import {
-  StorageAnalyzerPage,
   StorageWorkspaceProvider,
   useStorageWorkspace,
-} from "@/features/storage-analyzer";
+} from "@/features/storage-analyzer/public";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { useLocalStorageState } from "@/shared/hooks/useLocalStorageState";
 import { useTheme } from "@/shared/hooks/useTheme";
 
+const StorageAnalyzerPage = lazy(() =>
+  import("@/features/storage-analyzer").then((module) => ({
+    default: module.StorageAnalyzerPage,
+  })),
+);
+
+const CleanupManagerPage = lazy(() =>
+  import("@/features/cleanup-manager").then((module) => ({
+    default: module.CleanupManagerPage,
+  })),
+);
+
 const FEATURE_IDS: FeatureId[] = ["git", "storage", "cleanup"];
+
+function FeatureLoading() {
+  return (
+    <div
+      className="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      Loading feature…
+    </div>
+  );
+}
 
 function isFeatureId(value: string): value is FeatureId {
   return (FEATURE_IDS as string[]).includes(value);
@@ -69,23 +93,25 @@ function AppShell() {
           onOpenSidebar={openSidebar}
           showSidebarToggle={activeFeature !== "cleanup"}
         />
-        {activeFeature === "git" && (
-          <GitExplorerPage
-            sidebarOpen={sidebarOpen}
-            onCloseSidebar={closeSidebar}
-            onOpenStorage={openStorageAnalyzer}
-          />
-        )}
-        {activeFeature === "storage" && (
-          <StorageAnalyzerPage
-            sidebarOpen={sidebarOpen}
-            onCloseSidebar={closeSidebar}
-            onOpenCleanup={openCleanupManager}
-          />
-        )}
-        {activeFeature === "cleanup" && (
-          <CleanupManagerPage onNavigateAnalyzer={openStorageFromCleanup} />
-        )}
+        <Suspense fallback={<FeatureLoading />}>
+          {activeFeature === "git" && (
+            <GitExplorerPage
+              sidebarOpen={sidebarOpen}
+              onCloseSidebar={closeSidebar}
+              onOpenStorage={openStorageAnalyzer}
+            />
+          )}
+          {activeFeature === "storage" && (
+            <StorageAnalyzerPage
+              sidebarOpen={sidebarOpen}
+              onCloseSidebar={closeSidebar}
+              onOpenCleanup={openCleanupManager}
+            />
+          )}
+          {activeFeature === "cleanup" && (
+            <CleanupManagerPage onNavigateAnalyzer={openStorageFromCleanup} />
+          )}
+        </Suspense>
         <Toaster theme={theme} position="bottom-right" richColors closeButton />
       </div>
     </TooltipProvider>

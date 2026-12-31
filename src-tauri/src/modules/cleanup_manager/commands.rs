@@ -11,3 +11,8 @@ pub async fn cleanup_artifacts(
 ) -> Result<CleanupResult, String> {
     service::run(app, root, paths).await
 }
+
+#[tauri::command]
+pub async fn preview_cleanup(root: String, paths: Vec<String>) -> Result<CleanupResult, String> {
+    service::preview(root, paths).await
+}

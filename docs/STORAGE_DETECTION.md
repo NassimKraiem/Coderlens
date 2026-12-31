@@ -47,12 +47,17 @@ Marker files are matched case-insensitively from direct children of ancestors:
 - **Unity:** a directory containing both `ProjectSettings` and `Assets` subfolders
 - **Unreal:** files ending in `.uproject`
 - **Xcode:** a directory containing a `*.xcodeproj` subfolder, or a `Podfile` file
+- **Bazel:** `WORKSPACE`, `WORKSPACE.bazel`, `MODULE.bazel`, or `BUILD.bazel`
+- **CMake / Conan:** `CMakeLists.txt`, `conanfile.txt`, or `conanfile.py`
+- **Terraform:** any file ending in `.tf`, or `.terraform.lock.hcl`
+- **Dart / Flutter:** `pubspec.yaml`, `pubspec.lock`, or `pubspec_overrides.yaml`
+- **SwiftPM:** `Package.swift` or `Package.resolved`
 
 The first project root encountered is remembered as `projectPath` for artifacts below it.
 
 ## Detector rules
 
-Detector registry order is JavaScript, Python, Rust, Go, Unity, Unreal, Mobile, Java, .NET, General. The first matching detector wins.
+Detector registry order is JavaScript, Python, Rust, Go, Unity, Unreal, Dart, Mobile, Bazel, Native build (CMake/Conan), Terraform, Swift, Java, .NET, General. The first matching detector wins.
 
 ### JavaScript / TypeScript
 
@@ -134,6 +139,41 @@ In Unreal project context (`*.uproject` in an ancestor):
   - `DerivedData`: build output, **safe**
   - `Pods`: CocoaPods dependencies, **potentially removable**, medium confidence (`pod install`)
 
+### Dart / Flutter
+
+- `.dart_tool`: Dart/Flutter tooling cache, **safe** (recognized without project context).
+- In Dart/Flutter context (`pubspec.*` markers):
+  - `.packages`, `.flutter-plugins`, `.flutter-plugins-dependencies` files: generated package metadata, **safe**
+  - `build`: Flutter/Dart build output, **potentially removable**
+
+### Bazel
+
+In Bazel project context (`WORKSPACE`, `MODULE.bazel`, or `BUILD.bazel` markers):
+
+- `bazel-bin`, `bazel-out`, `bazel-testlogs` directories: build output, **safe**. Bazel often creates these as convenience symlinks; links are skipped by traversal and therefore not reported.
+
+### CMake / Conan
+
+- `CMakeFiles` directory: CMake intermediate build files, **safe** (recognized without project context).
+- `CMakeCache.txt` file: generated CMake configuration, **safe**.
+- `conanbuildinfo.cmake`, `conanbuildinfo.txt`, `conanbuildinfo.json`, `conanbuildinfo.mak` files: generated Conan build info, **safe**; a `conanbuildinfo` directory is recognized in Conan context.
+- `cmake-build-*` directories (for example `cmake-build-debug`) in CMake context (`CMakeLists.txt`): build tree, **potentially removable**, medium confidence.
+- Source markers (`CMakeLists.txt`, `conanfile.txt`, `conanfile.py`) are never classified as artifacts.
+
+### Terraform
+
+In Terraform context (a `.tf` file or `.terraform.lock.hcl` in an ancestor):
+
+- `.terraform`: provider/plugin and module working cache, **safe** to regenerate with `terraform init`.
+- Terraform state files (`terraform.tfstate`, backups) and `.terraform.lock.hcl` are never classified as artifacts and must be preserved.
+
+### SwiftPM
+
+In SwiftPM context (`Package.swift` or `Package.resolved`):
+
+- `.build`: build artifacts and checkouts, **safe** (recreated by `swift build`)
+- `.swiftpm`: generated workspace metadata, **potentially removable**, medium confidence
+
 ### General
 
 - `.DS_Store`, `Thumbs.db` files: OS metadata, **safe** (recognized without project context).
@@ -160,27 +200,42 @@ In Unreal project context (`*.uproject` in an ancestor):
 
 Cleanup is **permanent** and does not use the Recycle Bin or a quarantine folder. Once deletion loop begins there is no cancellation path. Items are processed sequentially; a failure does not stop remaining items.
 
+### Dry-run preview
+
+`preview_cleanup(root, paths)` runs the same validation, overlap resolution, detector revalidation, and measuring steps with `dry_run = true`:
+
+- No files or directories are deleted.
+- Valid candidates get status `wouldRemove`; invalid, duplicate, non-artifact, or overlapping entries get `skipped` with a reason.
+- `removed` and `failed` stay zero; `freedBytes` reports projected reclaimable bytes for the preview.
+- Preview emits no `cleanup-progress` events, does not change selection or last-cleanup state, and is not written to cleanup history.
+- The UI shows a **Preview cleanup** dialog; continuing from it opens the normal permanent-delete confirmation and revalidates again during actual cleanup.
+
 ## Global developer caches
 
-Global caches live outside the scanned workspace and are discovered only when the user clicks **Detect global caches**. The backend builds a fixed catalog and retains entries whose paths exist, measuring sizes without following links.
+Global caches live outside the scanned workspace. The frontend automatically requests discovery when Cleanup Manager opens when no snapshot is fresh (the module keeps a 60-second snapshot with **Last checked** timestamp); **Refresh caches** always forces discovery. The backend builds a fixed catalog and retains entries whose paths exist, measuring sizes without following links.
 
 | Cache | Discovery | Cleanup |
 | --- | --- | --- |
 | npm cache | `npm config get cache`, fallback `%LOCALAPPDATA%\npm-cache`, `~/.npm` | Official: `npm cache clean --force` |
 | pnpm store | `pnpm store path` | Official: `pnpm store prune` |
 | Yarn cache | `yarn cache dir` | Manual only (instructions shown; version-dependent command) |
+| Bun cache | `bun pm cache` | Official: `bun pm cache rm` |
 | pip cache | `pip cache dir`, fallback `python -m pip cache dir`, then standard `%LOCALAPPDATA%\pip\cache` or `~/.cache/pip` | Official: `pip cache purge` or `python -m pip cache purge` when discovered through a tool; manual fallback otherwise |
+| uv cache | `uv cache dir` | Official: `uv cache clean` |
+| Poetry cache | `poetry config cache-dir` | Manual only (`poetry cache clear --all <name>` or manual removal) |
 | Go module cache | `go env GOMODCACHE GOCACHE` | Official: `go clean -modcache` |
 | Go build cache | `go env GOMODCACHE GOCACHE` | Official: `go clean -cache` |
 | NuGet global packages | `dotnet nuget locals global-packages --list` | Official: `dotnet nuget locals global-packages --clear` |
 | Cargo registry cache | `CARGO_HOME/registry/cache` or `~/.cargo/registry/cache` | Manual only |
 | Gradle caches | `GRADLE_USER_HOME/caches` or `~/.gradle/caches` | Manual only |
+| Composer cache | `composer config --global cache-dir` | Official: `composer clear-cache` |
+| RubyGems cache | `gem env gemdir` + `cache` | Manual only (remove cache directory manually) |
 
 Command safety:
 
 - Only the program/argument pairs hardcoded in `global_caches::catalog()` can be executed. `clean_global_cache(id)` looks up a fixed catalog entry; unknown IDs are rejected.
 - No discovered path, workspace path, directory name, or other user-controlled string is passed to a command.
-- On Windows, batch shims (`npm`, `pnpm`, `yarn`, `pip`) run via `cmd.exe /D /S /C` with a line built solely from the fixed catalog tokens; all commands use hidden process configuration.
+- On Windows, batch shims (`npm`, `pnpm`, `yarn`, `pip`, `composer`, `gem`) run via `cmd.exe /D /S /C` with a line built solely from the fixed catalog tokens; all commands use hidden process configuration.
 - Manual-only cache entries expose `cleanupHint` text and no command; the UI does not offer a delete action for them.
 
 ## Known limitations
@@ -189,5 +244,6 @@ Command safety:
 - Sizes are logical file lengths, not allocated disk cluster sizes, and hard links are counted per directory entry.
 - Link targets are never followed or measured; an artifact directory containing links excludes those links from its reported size.
 - Artifact matching is name- and marker-based, not content-based; custom build outputs with unusual names are not detected unless explicitly named in a detector.
-- Global caches are scanned on demand, not monitored, and not refreshed automatically after tool cache changes. Yarn, Cargo, and Gradle require manual cleanup.
+- Global caches are measured on open/refresh, not monitored continuously. The 60-second frontend snapshot can be stale after tool cache changes until refreshed. Yarn, Poetry, Cargo, Gradle, and RubyGems require manual cleanup.
 - The cap of 100 issues means large numbers of unreadable directories are counted in `errors` but not all listed in `issues`.
+- Preview is advisory: files and directories can change between preview and actual deletion, so cleanup revalidates every candidate again at deletion time.

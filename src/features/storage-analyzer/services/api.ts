@@ -34,6 +34,13 @@ export function cleanupArtifacts(
   return invoke<CleanupResult>("cleanup_artifacts", { root, paths });
 }
 
+export function previewCleanup(
+  root: string,
+  paths: string[],
+): Promise<CleanupResult> {
+  return invoke<CleanupResult>("preview_cleanup", { root, paths });
+}
+
 export function getGlobalCaches(): Promise<GlobalCache[]> {
   return invoke<GlobalCache[]>("get_global_caches");
 }

@@ -126,6 +126,35 @@ impl ProjectContext {
     pub fn is_xcode(&self) -> bool {
         self.xcode || self.has_file("podfile")
     }
+
+    pub fn has_bazel(&self) -> bool {
+        self.has_any_file(&[
+            "workspace",
+            "workspace.bazel",
+            "module.bazel",
+            "build.bazel",
+        ])
+    }
+
+    pub fn has_cmake(&self) -> bool {
+        self.has_file("cmakelists.txt")
+    }
+
+    pub fn has_conan(&self) -> bool {
+        self.has_any_file(&["conanfile.txt", "conanfile.py"])
+    }
+
+    pub fn has_terraform(&self) -> bool {
+        self.has_file_extension(".tf") || self.has_file(".terraform.lock.hcl")
+    }
+
+    pub fn has_dart(&self) -> bool {
+        self.has_any_file(&["pubspec.yaml", "pubspec.lock", "pubspec_overrides.yaml"])
+    }
+
+    pub fn has_swift(&self) -> bool {
+        self.has_any_file(&["package.swift", "package.resolved"])
+    }
 }
 
 fn is_marker_file(lower_name: &str) -> bool {
@@ -154,9 +183,23 @@ fn is_marker_file(lower_name: &str) -> bool {
             | "gradlew"
             | "gradlew.bat"
             | "podfile"
+            | "workspace"
+            | "workspace.bazel"
+            | "module.bazel"
+            | "build.bazel"
+            | "cmakelists.txt"
+            | "conanfile.txt"
+            | "conanfile.py"
+            | "pubspec.yaml"
+            | "pubspec.lock"
+            | "pubspec_overrides.yaml"
+            | "package.swift"
+            | "package.resolved"
+            | ".terraform.lock.hcl"
     ) || lower_name.ends_with(".uproject")
         || lower_name.ends_with(".csproj")
         || lower_name.ends_with(".sln")
         || lower_name.ends_with(".fsproj")
         || lower_name.ends_with(".vbproj")
+        || lower_name.ends_with(".tf")
 }

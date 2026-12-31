@@ -24,6 +24,11 @@ pub enum Ecosystem {
     Unity,
     Unreal,
     Mobile,
+    Native,
+    Infrastructure,
+    Swift,
+    Php,
+    Ruby,
     General,
 }
 

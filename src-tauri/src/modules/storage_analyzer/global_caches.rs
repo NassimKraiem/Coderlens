@@ -65,12 +65,125 @@ fn catalog() -> Vec<CatalogEntry> {
     add_npm(&mut entries);
     add_pnpm(&mut entries);
     add_yarn(&mut entries);
+    add_bun(&mut entries);
     add_pip(&mut entries);
+    add_uv(&mut entries);
+    add_poetry(&mut entries);
     add_go(&mut entries);
     add_dotnet(&mut entries);
     add_cargo(&mut entries);
     add_gradle(&mut entries);
+    add_composer(&mut entries);
+    add_rubygems(&mut entries);
     entries
+}
+
+fn add_bun(entries: &mut Vec<CatalogEntry>) {
+    let Some(path) = tool_stdout("bun", &["pm", "cache"]).map(PathBuf::from) else {
+        return;
+    };
+    entries.push(CatalogEntry {
+        cache: cache(
+            "bun-cache",
+            "Bun package cache",
+            Ecosystem::JavaScript,
+            &path,
+            "Downloaded Bun packages and metadata. `bun pm cache rm` clears them and they are fetched again when needed.",
+            GlobalCacheCleanupKind::OfficialCommand,
+            None,
+        ),
+        command: Some((
+            "bun".to_string(),
+            vec!["pm".to_string(), "cache".to_string(), "rm".to_string()],
+        )),
+    });
+}
+
+fn add_uv(entries: &mut Vec<CatalogEntry>) {
+    let Some(path) = tool_stdout("uv", &["cache", "dir"]).map(PathBuf::from) else {
+        return;
+    };
+    entries.push(CatalogEntry {
+        cache: cache(
+            "uv-cache",
+            "uv package cache",
+            Ecosystem::Python,
+            &path,
+            "uv's shared Python package and wheel cache. `uv cache clean` clears it and packages are fetched again when needed.",
+            GlobalCacheCleanupKind::OfficialCommand,
+            None,
+        ),
+        command: Some((
+            "uv".to_string(),
+            vec!["cache".to_string(), "clean".to_string()],
+        )),
+    });
+}
+
+fn add_poetry(entries: &mut Vec<CatalogEntry>) {
+    let Some(path) = tool_stdout("poetry", &["config", "cache-dir"]).map(PathBuf::from) else {
+        return;
+    };
+    entries.push(CatalogEntry {
+        cache: cache(
+            "poetry-cache",
+            "Poetry cache",
+            Ecosystem::Python,
+            &path,
+            "Poetry's downloaded package artifacts and metadata cache. Poetry manages this directory.",
+            GlobalCacheCleanupKind::Manual,
+            Some(
+                "Run `poetry cache list` to see cache names, then `poetry cache clear --all <name>`; or remove this directory manually while no Poetry command is running."
+                    .to_string(),
+            ),
+        ),
+        command: None,
+    });
+}
+
+fn add_composer(entries: &mut Vec<CatalogEntry>) {
+    let Some(path) =
+        tool_stdout("composer", &["config", "--global", "cache-dir"]).map(PathBuf::from)
+    else {
+        return;
+    };
+    entries.push(CatalogEntry {
+        cache: cache(
+            "composer-cache",
+            "Composer cache",
+            Ecosystem::Php,
+            &path,
+            "Downloaded PHP packages and metadata. `composer clear-cache` clears them and they are fetched again when needed.",
+            GlobalCacheCleanupKind::OfficialCommand,
+            None,
+        ),
+        command: Some((
+            "composer".to_string(),
+            vec!["clear-cache".to_string()],
+        )),
+    });
+}
+
+fn add_rubygems(entries: &mut Vec<CatalogEntry>) {
+    let Some(gem_dir) = tool_stdout("gem", &["env", "gemdir"]).map(PathBuf::from) else {
+        return;
+    };
+    let path = gem_dir.join("cache");
+    entries.push(CatalogEntry {
+        cache: cache(
+            "rubygems-cache",
+            "RubyGems cache",
+            Ecosystem::Ruby,
+            &path,
+            "Downloaded gem archives. `gem cleanup` removes old installed versions, not cached archives.",
+            GlobalCacheCleanupKind::Manual,
+            Some(
+                "Remove this cache directory manually while no gem command is running; installed gems are unaffected."
+                    .to_string(),
+            ),
+        ),
+        command: None,
+    });
 }
 
 fn add_npm(entries: &mut Vec<CatalogEntry>) {
@@ -376,10 +489,13 @@ fn tool_stdout(program: &str, args: &[&str]) -> Option<String> {
 fn tool_command(program: &str, args: &[&str]) -> Command {
     #[cfg(windows)]
     {
-        // npm/pnpm/yarn/pip are batch shims on Windows and cannot be spawned
-        // directly. The program and arguments always come from the hardcoded
-        // catalog above, never from user input or directory names.
-        if matches!(program, "npm" | "pnpm" | "yarn" | "pip") {
+        // npm/pnpm/yarn/pip/composer/gem may be batch shims on Windows and
+        // cannot be spawned directly. The program and arguments always come
+        // from the hardcoded catalog above, never from user input or paths.
+        if matches!(
+            program,
+            "npm" | "pnpm" | "yarn" | "pip" | "composer" | "gem"
+        ) {
             let mut command = Command::new("cmd.exe");
             command.args(["/D", "/S", "/C"]);
             let mut line = String::from(program);

@@ -5,28 +5,28 @@ Core Git Explorer, Storage Analyzer, and Cleanup Manager functionality is implem
 ## Cleanup safety
 
 - [ ] Add an optional Recycle Bin / trash / quarantine flow so deletion is recoverable. Current cleanup permanently deletes files and the UI states this explicitly.
-- [ ] Add a cleanup dry-run mode that revalidates selection and reports what would happen without deleting.
+- [x] Add a cleanup dry-run mode that revalidates selection and reports what would happen without deleting. Implemented as `preview_cleanup`, surfaced as **Preview cleanup** in Cleanup Manager.
 - [ ] Add cancellation or pause support for long cleanup runs. Cleanup currently processes items sequentially and cannot be cancelled once started.
 - [ ] Persist per-item cleanup result details (beyond the current summary history) if users need a longer audit trail.
 
 ## Storage detection
 
-- [ ] Expand detectors for additional ecosystems/tools (for example Bazel, CMake/Conan build trees, Terraform caches, Flutter/Dart build folders, SwiftPM) while preserving project-context guards.
+- [x] Expand detectors for additional ecosystems/tools. Added Bazel, CMake/Conan, Terraform, Flutter/Dart, and SwiftPM detection with project-context guards and safety protections.
 - [ ] Allow user-defined artifact rules/exclusions beyond folder-name exclusions; current detection rules are built-in.
 - [ ] Consider using `DirEntry::file_type`/metadata variants to skip extra syscalls in the traversal hot path, and evaluate a shared low-level walker with Git Explorer.
 - [ ] Report physical allocated size / hard-link deduplication as an optional metric; sizes currently report logical file lengths.
-- [ ] Add detection tests for more edge cases (nested projects, mixed ecosystems, case-insensitive names, unreadable artifact subtrees).
+- [ ] Add detection tests for more edge cases (nested projects, mixed ecosystems, unreadable artifact subtrees). Case-insensitive marker/artifact matching and the new ecosystems now have detector coverage.
 
 ## Global caches
 
-- [ ] Add automatic official cleanup for Yarn, Cargo, and Gradle caches where a safe, version-stable command can be confirmed. They are currently manual-only with instructions.
-- [ ] Auto-refresh global cache sizes when Cleanup Manager opens, or cache discovery results with an explicit staleness timestamp. Discovery currently runs only when the user clicks **Detect global caches**.
-- [ ] Add additional tool-discovered caches (Composer, RubyGems, uv, Poetry, Bun, Homebrew, etc.) with fixed allowlisted commands or manual hints.
+- [ ] Add automatic official cleanup for Yarn, Cargo, and Gradle caches where a safe, version-stable command can be confirmed. They are currently manual-only with instructions (Poetry and RubyGems are also manual-only).
+- [x] Auto-refresh global cache sizes when Cleanup Manager opens, with a short-lived snapshot and **Last checked** timestamp. The **Refresh caches** button always forces a new discovery pass.
+- [x] Add additional tool-discovered caches. Added Bun, uv, Poetry, Composer, and RubyGems discovery/cleanup entries; remaining ideas include Homebrew and platform-specific caches.
 - [ ] Document/verify global cache behavior on macOS and Linux; command discovery is primarily validated on Windows.
 
 ## Frontend and quality
 
 - [ ] Add Vitest coverage for pure frontend helpers (`git-explorer/lib/tree.ts`, `git-remote.ts`, `storage-analyzer/lib/storage.ts`, `shared/lib/format.ts`).
-- [ ] Address the production Vite chunk-size warning (currently about 539 kB minified JS) with route/feature code splitting if startup size becomes important.
-- [ ] Consider replacing the two remaining ESLint `react-refresh/only-export-components` warnings in shared UI primitives (`badge.tsx`, `button.tsx`) by moving variant helpers into separate files.
+- [x] Address the production Vite chunk-size warning by lazy-loading the Storage Analyzer and Cleanup Manager pages and splitting the lightweight storage public API. The main chunk is now under the 500 kB warning threshold.
+- [x] Fix the remaining ESLint `react-refresh/only-export-components` warnings by moving `buttonVariants` and `badgeVariants` into separate variant modules.
 - [ ] Add end-to-end smoke automation that launches the built desktop binary and exercises both feature pages.

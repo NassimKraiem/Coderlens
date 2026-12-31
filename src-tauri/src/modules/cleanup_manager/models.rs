@@ -4,6 +4,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub enum CleanupItemStatus {
     Removed,
+    WouldRemove,
     Failed,
     Skipped,
 }
@@ -23,10 +24,12 @@ pub struct CleanupItem {
 #[serde(rename_all = "camelCase")]
 pub struct CleanupResult {
     pub root: String,
+    pub dry_run: bool,
     pub requested: u32,
     pub removed: u32,
     pub failed: u32,
     pub skipped: u32,
+    /// Bytes actually freed, or bytes that would be freed for a dry run.
     pub freed_bytes: u64,
     pub duration_ms: u64,
     pub items: Vec<CleanupItem>,

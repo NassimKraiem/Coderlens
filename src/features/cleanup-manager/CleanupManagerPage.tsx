@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CleanupPreviewDialog } from "@/features/cleanup-manager/CleanupPreviewDialog";
 import {
   ECOSYSTEM_SHORT_LABELS,
   isSelectable,
@@ -19,11 +20,13 @@ import {
 import {
   cleanGlobalCache,
   getGlobalCaches,
+  previewCleanup,
 } from "@/features/storage-analyzer/services/api";
 import { useStorageWorkspace } from "@/features/storage-analyzer/storage-context";
 import type {
   Artifact,
   CleanupItem,
+  CleanupResult,
   GlobalCache,
 } from "@/features/storage-analyzer/types";
 import { Button } from "@/shared/components/ui/button";
@@ -73,10 +76,41 @@ export function CleanupManagerPage({
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmChecked, setConfirmChecked] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewResult, setPreviewResult] = useState<CleanupResult | null>(
+    null,
+  );
 
   useEffect(() => {
     queueMicrotask(() => ensureLoaded());
   }, [ensureLoaded]);
+
+  const handlePreview = useCallback(async () => {
+    if (!result || selectedArtifacts.length === 0) return;
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    setPreviewError(null);
+    setPreviewResult(null);
+    try {
+      const preview = await previewCleanup(
+        result.root,
+        selectedArtifacts.map((artifact) => artifact.path),
+      );
+      setPreviewResult(preview);
+    } catch (err) {
+      setPreviewError(errorMessage(err));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, [result, selectedArtifacts]);
+
+  const continueFromPreview = useCallback(() => {
+    setPreviewOpen(false);
+    setConfirmChecked(false);
+    setConfirmOpen(true);
+  }, []);
 
   const handleConfirmCleanup = useCallback(async () => {
     setConfirmOpen(false);
@@ -252,6 +286,17 @@ export function CleanupManagerPage({
                 Select safe to regenerate
               </Button>
               <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handlePreview()}
+                disabled={
+                  selectedArtifacts.length === 0 || cleaning || scanning
+                }
+              >
+                <Info />
+                Preview cleanup
+              </Button>
+              <Button
                 variant="destructive"
                 size="sm"
                 onClick={() => {
@@ -362,6 +407,15 @@ export function CleanupManagerPage({
 
         <GlobalCachesSection />
       </div>
+
+      <CleanupPreviewDialog
+        open={previewOpen}
+        loading={previewLoading}
+        error={previewError}
+        result={previewResult}
+        onOpenChange={setPreviewOpen}
+        onContinue={continueFromPreview}
+      />
 
       <Dialog
         open={confirmOpen}
@@ -793,8 +847,20 @@ function ResultItemRow({ item }: { item: CleanupItem }) {
   );
 }
 
+const GLOBAL_CACHE_SNAPSHOT_TTL_MS = 60_000;
+
+let globalCacheSnapshot: {
+  caches: GlobalCache[];
+  loadedAt: number;
+} | null = null;
+
 function GlobalCachesSection() {
-  const [caches, setCaches] = useState<GlobalCache[] | null>(null);
+  const [caches, setCaches] = useState<GlobalCache[] | null>(
+    () => globalCacheSnapshot?.caches ?? null,
+  );
+  const [loadedAt, setLoadedAt] = useState<number | null>(
+    () => globalCacheSnapshot?.loadedAt ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<GlobalCache | null>(null);
@@ -805,13 +871,24 @@ function GlobalCachesSection() {
     setError(null);
     try {
       const next = await getGlobalCaches();
+      const now = Date.now();
+      globalCacheSnapshot = { caches: next, loadedAt: now };
       setCaches(next);
+      setLoadedAt(now);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const snapshotAge = globalCacheSnapshot
+      ? Date.now() - globalCacheSnapshot.loadedAt
+      : Number.POSITIVE_INFINITY;
+    if (snapshotAge < GLOBAL_CACHE_SNAPSHOT_TTL_MS) return;
+    queueMicrotask(() => void loadCaches());
+  }, [loadCaches]);
 
   const confirmClean = useCallback(async () => {
     if (!target) return;
@@ -841,6 +918,11 @@ function GlobalCachesSection() {
             official allowlisted commands; manual locations are never deleted by
             GitTracker.
           </p>
+          {loadedAt !== null && (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Last checked {formatDateTime(new Date(loadedAt).toISOString())}
+            </p>
+          )}
         </div>
         <Button
           variant="outline"
@@ -880,9 +962,10 @@ function GlobalCachesSection() {
       {!loading && !error && caches === null && (
         <div className="flex items-start gap-2 px-4 py-4 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          Detect caches for npm, pnpm, Yarn, pip, Go, NuGet, Cargo and Gradle.
-          Detection only reads cache locations and sizes; nothing is removed
-          until you confirm a cleanup.
+          Checking installed tools for npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go,
+          NuGet, Cargo, Gradle, Composer and RubyGems caches. Detection only
+          reads cache locations and sizes; nothing is removed until you confirm
+          a cleanup.
         </div>
       )}
 

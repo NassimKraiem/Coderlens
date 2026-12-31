@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import {
   SAFETY_META,
   useRepositoryStorage,
-} from "@/features/storage-analyzer";
+} from "@/features/storage-analyzer/public";
 import { DirectoryIcon } from "@/features/git-explorer/components/DirectoryIcon";
 import { KindBadge } from "@/features/git-explorer/components/KindBadge";
 import { TraitBadges } from "@/features/git-explorer/components/TraitBadges";

@@ -19,8 +19,9 @@ GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git
 2. The user picks a workspace root (dialog or `scan_storage`) or opens a repository from Git Explorer. The shell calls `scanRoot(path)` and switches to Storage Analyzer.
 3. The backend runs `scan_storage(root, options)` on a blocking worker, emits throttled `storage-scan-progress` events, and returns a `StorageScanResult` with artifacts sorted by size.
 4. The frontend context stores the result, progress, selection, cleanup history, cleanup progress, and last cleanup. Selection is derived from artifact paths and filtered through the current result.
-5. Cleanup Manager reviews the selection and calls `cleanup_artifacts(root, paths)`. The backend revalidates every candidate through Storage Analyzer's public `revalidate_candidate` bridge, deletes accepted paths, emits `cleanup-progress`, and returns a per-item report. The frontend invalidates the repository storage cache, rescans, and keeps only failed paths selected.
-6. Global caches are discovered on demand with `get_global_caches` and cleaned with `clean_global_cache(id)` using only hardcoded allowlisted commands.
+5. Cleanup Manager reviews the selection and can call `preview_cleanup(root, paths)` for a dry run. The backend revalidates every candidate with the same safety checks, reports `wouldRemove` / skipped items, and touches nothing.
+6. Actual cleanup calls `cleanup_artifacts(root, paths)`. The backend revalidates every candidate through Storage Analyzer's public `revalidate_candidate` bridge, deletes accepted paths, emits `cleanup-progress`, and returns a per-item report. The frontend invalidates the repository storage cache, rescans, and keeps only failed paths selected.
+7. Global caches are discovered automatically when Cleanup Manager opens (with a 60-second module snapshot and timestamp) or via `get_global_caches`, then cleaned with `clean_global_cache(id)` using only hardcoded allowlisted commands.
 
 ## Backend (`src-tauri/src`)
 
@@ -55,7 +56,7 @@ modules/
     mod.rs                   module declaration + tests
     models.rs                cleanup result/progress/item models
     service.rs               safety validation, overlap resolution, deletion, progress
-    commands.rs              thin cleanup command
+    commands.rs              thin cleanup and preview commands
 ```
 
 ### Layer responsibilities
@@ -88,6 +89,7 @@ modules/
 | `get_global_caches` | none | `GlobalCache[]` | `modules::storage_analyzer::commands` |
 | `clean_global_cache` | `id: string` | `GlobalCacheCleanResult` | `modules::storage_analyzer::commands` |
 | `cleanup_artifacts` | `root: string`, `paths: string[]` | `CleanupResult` | `modules::cleanup_manager::commands` |
+| `preview_cleanup` | `root: string`, `paths: string[]` | `CleanupResult` (`dryRun: true`) | `modules::cleanup_manager::commands` |
 | `open_in_explorer` | `path: string` | `void` | `shared::system::commands` |
 | `open_in_vscode` | `path: string` | `void` | `shared::system::commands` |
 | `open_terminal` | `path: string` | `void` | `shared::system::commands` |
@@ -101,9 +103,9 @@ modules/
 | --- | --- | --- |
 | `scan-progress` | `{ scanned, repositories, currentPath }` | Git Explorer service |
 | `storage-scan-progress` | `{ scanned, artifacts, bytes, currentPath }` | Storage Analyzer service |
-| `cleanup-progress` | `{ completed, total, currentPath, freedBytes }` | Cleanup Manager service |
+| `cleanup-progress` | `{ completed, total, currentPath, freedBytes }` | Cleanup Manager service (actual cleanup only) |
 
-All are emitted from blocking worker threads, throttled to at most one event per 80 ms using `shared::progress::Throttle`.
+All are emitted from blocking worker threads, throttled to at most one event per 80 ms using `shared::progress::Throttle`. Dry-run previews emit no progress events so they cannot interfere with an in-flight cleanup UI.
 
 ### Concurrency and cancellation
 
@@ -119,7 +121,8 @@ All are emitted from blocking worker threads, throttled to at most one event per
 - **Storage scanner:** never follows symlinks or junctions, skips `.git`, caps recorded issues at 100 while still counting errors, measures each detected artifact subtree once, and does not descend into detected artifacts.
 - **Detector registry:** rules only emit artifacts when marker context or a specific tool-generated name justifies it. Source/config/runtime paths (`.env`, `.vscode`, `.idea`, `src`, `assets`, `config`, etc.) are never emitted. `node_modules` safety depends on manifest + lockfile; ambiguous folders (`env`, Unity `Saved`, `.vs`) require caution; `doNotRecommend` blocks cleanup.
 - **Cleanup service:** canonicalizes root and candidates; rejects missing/non-regular paths, symlink components, `.git` path segments, the root itself, outside-root paths, duplicates, overlapping parent/child selections, detector failures, and `doNotRecommend` results. It performs the detector revalidation and symlink check immediately before `remove_dir_all`/`remove_file`.
-- **Global caches:** paths are discovered from tool commands or standard environment locations. Cleanup only runs hardcoded catalog commands (npm, pnpm, pip, Go, NuGet); Windows batch shims run through `cmd.exe /D /S /C` with fixed catalog arguments. No user or directory-derived string is passed to a command. Yarn, Cargo, and Gradle caches are manual-only with instructions. Global cache cleanup is a separate explicit action, not part of workspace cleanup.
+- **Dry-run preview:** `preview_cleanup` runs the same validation, overlap resolution, detector revalidation, and measuring without deletion. Valid candidates get status `wouldRemove` and `freedBytes` reports projected reclaimable bytes; `removed` stays zero. Preview does not emit progress events or write cleanup history.
+- **Global caches:** paths are discovered from tool commands or standard environment locations. Cleanup only runs hardcoded catalog commands (npm, pnpm, Bun, pip, uv, Go, NuGet, Composer); Windows batch shims run through `cmd.exe /D /S /C` with fixed catalog arguments. No user or directory-derived string is passed to a command. Yarn, Poetry, Cargo, Gradle, and RubyGems caches are manual-only with instructions. Global cache cleanup is a separate explicit action, not part of workspace cleanup.
 
 ## Frontend (`src`)
 
@@ -150,7 +153,8 @@ features/
     lib/                     tree filters/counts/sorting, kinds metadata, remote URL parsing
     types.ts                 Git Explorer data/contract types
   storage-analyzer/
-    index.ts                 public interface: page, provider, workspace hook, repository hook, SAFETY_META, types
+    index.ts                 full public interface: page + lightweight public exports
+    public.ts                lightweight public API: provider, workspace/repository hooks, SAFETY_META, types
     StorageAnalyzerPage.tsx  analyzer layout, dashboard, explorer, details, scanning states
     StorageWorkspaceContext.tsx  provider: scan state, selection, exclusions, cleanup lifecycle
     storage-context.ts       context object, value type, useStorageWorkspace hook
@@ -162,15 +166,16 @@ features/
     types.ts                 artifact, scan, cleanup, global cache types
   cleanup-manager/
     index.ts                 public interface (CleanupManagerPage + props)
-    CleanupManagerPage.tsx   selection review, confirmation, results, history, global caches
+    CleanupManagerPage.tsx   selection review, preview, confirmation, results, history, global caches
+    CleanupPreviewDialog.tsx dry-run validation report dialog
 ```
 
 ### Frontend boundaries
 
-- **Application shell (`app/`):** owns theme, `StorageWorkspaceProvider`, `TooltipProvider`, `AppHeader`, global `Toaster`, feature navigation (`gittracker.feature`), mobile sidebar flag, and navigation callbacks. It renders one feature page at a time and passes explicit props (`onOpenStorage`, `onOpenCleanup`, `onNavigateAnalyzer`). Features do not import each other's internals.
-- **Git Explorer:** imports only the public Storage Analyzer interface (`useRepositoryStorage`, `SAFETY_META`) for its repository details summary. It accepts `onOpenStorage` from the shell and does not own storage state.
-- **Storage Analyzer:** owns workspace scanning, selection state, exclusions, and cleanup execution via `StorageWorkspaceProvider`. External consumers import only `@/features/storage-analyzer` (`index.ts`). Context/hook live in `storage-context.ts` so the provider component file only exports a component (Fast Refresh compatible).
-- **Cleanup Manager:** uses the public workspace hook value for selection/results and renders dedicated cleanup/global-cache workflows. It keeps only dialog/progress/global-cache UI state locally.
+- **Application shell (`app/`):** owns theme, `StorageWorkspaceProvider`, `TooltipProvider`, `AppHeader`, global `Toaster`, feature navigation (`gittracker.feature`), mobile sidebar flag, and navigation callbacks. It renders one feature page at a time and passes explicit props (`onOpenStorage`, `onOpenCleanup`, `onNavigateAnalyzer`). Git Explorer is eagerly loaded; Storage Analyzer and Cleanup Manager are `React.lazy` chunks behind a `Suspense` fallback. Features do not import each other's internals.
+- **Git Explorer:** imports only the lightweight public Storage Analyzer API (`useRepositoryStorage`, `SAFETY_META`) for its repository details summary. It accepts `onOpenStorage` from the shell and does not own storage state.
+- **Storage Analyzer:** owns workspace scanning, selection state, exclusions, and cleanup execution via `StorageWorkspaceProvider`. `@/features/storage-analyzer` (`index.ts`) exposes the page plus all public exports; `@/features/storage-analyzer/public.ts` exposes the non-UI API used by the shell and Git Explorer so importing the provider/hook does not pull the analyzer page into the main chunk. Context/hook live in `storage-context.ts` so the provider component file only exports a component (Fast Refresh compatible).
+- **Cleanup Manager:** lazy-loaded page that uses the public workspace hook value for selection/results and renders dedicated dry-run preview, cleanup, and global-cache workflows. It keeps only dialog/progress/preview/cache UI state locally.
 - **Shared frontend infrastructure (`shared/`):** reusable UI primitives, `SlideOver`, general hooks, formatting/clipboard utilities, and system APIs.
 - **Backend communication (`services/api.ts`, `shared/api/system.ts`):** the only place invoking Tauri commands; typed wrappers mirror Rust models.
 
@@ -178,7 +183,9 @@ features/
 
 - **Git Explorer:** persisted `rootPath`, `history`, `extraIgnored`, `showFiles` (`gittracker.root`, `gittracker.history`, `gittracker.extraIgnored`, `gittracker.showFiles`); session `filter`, `search`, `sort`, `expandedState`, `selectedPath`, slide-over, and init-dialog state. Auto-loads the last root once with a StrictMode-safe guard.
 - **Storage workspace:** persisted `rootPath`, extra exclusions, cleanup history, and explorer view (`gittracker.storage.*`); session scan result/progress, selected paths, cleaning flag, cleanup progress, and last cleanup. `ensureLoaded` auto-scans a remembered root once per root. New root scans clear selection and last cleanup; cleanup rescans preserve only failed paths.
-- **Repository storage cache:** module-level `Map<repositoryPath, StorageScanResult>` in `services/api.ts`, invalidated after workspace cleanup.
+- **Repository storage cache:** module-level `Map<repositoryPath, StorageScanResult>` plus in-flight request deduplication in `services/api.ts`, invalidated after workspace cleanup.
+- **Global cache snapshot:** module-level `{ caches, loadedAt }` in Cleanup Manager with a 60-second freshness window; auto-loaded on mount when stale and always refreshable manually. The UI displays a **Last checked** timestamp.
+- **Cleanup preview:** local dialog state in Cleanup Manager calls `preview_cleanup`; previews never alter context selection, cleanup history, or last-cleanup results.
 - **Shell:** active feature, theme, and mobile sidebar drawer flag.
 
 ### Styling
@@ -188,8 +195,10 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 ## Architectural decisions
 
 - **System Git CLI** for accurate worktree/bare/unborn/status detection, with `GIT_OPTIONAL_LOCKS=0` and `LC_ALL=C`.
-- **Project-context marker accumulation** for storage detection keeps scans fast and avoids false positives on generic folder names without reading every manifest at each node.
+- **Project-context marker accumulation** for storage detection keeps scans fast and avoids false positives on generic folder names without reading every manifest at each node. Markers now cover Bazel, CMake/Conan, Terraform, Dart/Flutter, and SwiftPM in addition to the original ecosystems.
 - **Pluggable detector registry** (`Detector` trait + static slice) keeps each ecosystem's rules isolated while sharing traversal, measurement, and progress.
+- **Lazy feature chunks:** Storage Analyzer and Cleanup Manager are loaded with `React.lazy`; a lightweight `storage-analyzer/public.ts` entry prevents the main chunk from eagerly including the analyzer page through shared provider/hook imports.
+- **Dry-run parity:** preview cleanup reuses the exact cleanup service with a `dry_run` flag, so validation and overlap rules cannot drift from actual deletion behavior.
 - **Independent scan cancellation tokens** let Git Explorer and Storage Analyzer run concurrently without cancelling each other, while still enforcing one active scan per feature.
 - **Single source of truth for cleanup classification:** cleanup manager reuses the analyzer's detector registry through a public bridge rather than duplicating artifact rules.
 - **Permanent deletion only:** cleanup bypasses the Recycle Bin; every confirmation lists exact paths and requires explicit acknowledgement.
@@ -203,7 +212,7 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 
 - Git Explorer and Storage Analyzer each implement their own traversal loops because their traversal policies differ (Git stops at ignored directories and skips bare repo contents; Storage measures artifact subtrees and does not follow links). A shared low-level walker could reduce duplication later.
 - No Recycle Bin/quarantine integration; deletion is permanent. See [TODO.md](../TODO.md).
-- Global cache detection covers common tools only and relies on installed CLI paths or standard environment locations; Yarn, Cargo, and Gradle remain manual cleanup.
-- Global caches are discovered only when the user requests detection; sizes are measured on demand and can be stale until refresh.
+- Global cache detection covers common tools only and relies on installed CLI paths or standard environment locations; Yarn, Poetry, Cargo, Gradle, and RubyGems remain manual cleanup.
+- Global cache sizes are measured on demand and cached for 60 seconds in the frontend; they can become stale until refreshed.
 - Manual command registration in `lib.rs` is deliberate for clarity; new modules add one line per command there.
 - No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`) is optional future work.

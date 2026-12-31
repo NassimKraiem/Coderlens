@@ -17,6 +17,11 @@ export type Ecosystem =
   | "unity"
   | "unreal"
   | "mobile"
+  | "native"
+  | "infrastructure"
+  | "swift"
+  | "php"
+  | "ruby"
   | "general";
 
 export type Confidence = "low" | "medium" | "high";
@@ -82,12 +87,13 @@ export interface CleanupItem {
   path: string;
   name: string;
   sizeBytes: number;
-  status: "removed" | "failed" | "skipped";
+  status: "removed" | "wouldRemove" | "failed" | "skipped";
   reason?: string;
 }
 
 export interface CleanupResult {
   root: string;
+  dryRun: boolean;
   requested: number;
   removed: number;
   failed: number;

@@ -23,6 +23,7 @@ pub fn run() {
             modules::storage_analyzer::commands::get_global_caches,
             modules::storage_analyzer::commands::clean_global_cache,
             modules::cleanup_manager::commands::cleanup_artifacts,
+            modules::cleanup_manager::commands::preview_cleanup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitTracker");

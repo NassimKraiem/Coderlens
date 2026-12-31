@@ -20,7 +20,7 @@ GitTracker is a Tauri v2 desktop application for exploring source workspaces. It
 ### Storage Analyzer
 
 - Scans a workspace without following symlinks or junctions and reports total artifact bytes, measured files, ignored directories, and unreadable paths.
-- Detects regenerable development artifacts across JavaScript/TypeScript, Python, Rust, Go, .NET, Java/Kotlin, Unity, Unreal Engine, mobile (Expo/Metro, Xcode, CocoaPods), and general OS/project caches.
+- Detects regenerable development artifacts across JavaScript/TypeScript, Python, Rust, Go, .NET, Java/Kotlin, Unity, Unreal Engine, mobile (Expo/Metro, Xcode, CocoaPods, Flutter/Dart), Bazel, CMake/Conan, Terraform, SwiftPM, and general OS/project caches.
 - Uses project marker context (`package.json`, lockfiles, `Cargo.toml`, `go.mod`, `*.csproj`, Gradle/Maven files, Unity/Xcode/Unreal markers) so generic names such as `build`, `target`, and `bin` are not misclassified.
 - Each artifact reports ecosystem, category, safety level, confidence, file count, size, exact path, detection reason, and detector ID.
 - Explorer UI with search, ecosystem/category/safety filters, sorting, flat list and hierarchical tree views, desktop details panel, and mobile slide-overs.
@@ -30,11 +30,12 @@ GitTracker is a Tauri v2 desktop application for exploring source workspaces. It
 ### Cleanup Manager
 
 - Shows the current selection with sizes, safety badges, detection reasons, and caution callouts.
+- Dry-run **Preview cleanup** dialog that revalidates every selected path with the same safety checks as deletion and reports what would be removed or skipped without touching disk.
 - Permanent-delete confirmation dialog listing every exact path, requiring an explicit acknowledgement switch.
 - Backend revalidation of every candidate against the same detector registry and filesystem safety checks immediately before deletion.
 - Rejects the scanned root, paths outside the root, `.git` metadata, symlink/junction components, non-artifacts, `doNotRecommend` items, duplicates, and nested/overlapping selections.
 - Progress events and a per-item result report (removed, failed, skipped with reason), plus a locally persisted history of recent cleanups.
-- Global developer cache discovery and cleanup for npm, pnpm, Yarn, pip, Go, NuGet, Cargo, and Gradle. Automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by GitTracker.
+- Global developer cache discovery and cleanup for npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go, NuGet, Cargo, Gradle, Composer, and RubyGems. Caches are checked automatically when Cleanup Manager opens (with a short-lived snapshot and timestamp), and automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by GitTracker.
 - Permanent deletion does not use the Recycle Bin; this is stated in the UI and tracked in [TODO.md](TODO.md).
 
 ### Application shell
@@ -119,9 +120,10 @@ cargo build --manifest-path src-tauri\Cargo.toml
 
 1. Review the selected artifacts, estimated space, and any caution warnings.
 2. Use **Select safe to regenerate** to queue only safe artifacts, or return to the Storage Analyzer to add/remove items.
-3. Click **Review & clean up…**, read the exact path list, enable the acknowledgement switch, and confirm. Deletion is permanent and bypasses the Recycle Bin.
-4. Review per-item removed / failed / skipped results and the locally stored cleanup history. Failed items stay selected for another attempt.
-5. Under **Global developer caches**, click **Detect global caches** to inspect tool caches found on the system. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by GitTracker.
+3. Optionally click **Preview cleanup** to dry-run the exact selection and see which paths would be removed or skipped. Nothing is deleted during preview.
+4. Click **Review & clean up…** (or **Continue to delete…** from the preview), read the exact path list, enable the acknowledgement switch, and confirm. Deletion is permanent and bypasses the Recycle Bin.
+5. Review per-item removed / failed / skipped results and the locally stored cleanup history. Failed items stay selected for another attempt.
+6. Global developer caches are checked automatically when the page opens and can be rechecked with **Refresh caches**. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by GitTracker.
 
 ## Storage keys
 
@@ -164,6 +166,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flo
 
 ## Tests and verification
 
-- Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, URL validation, storage detection across ecosystems, artifact measurement, cancellation, global cache allowlisting, and cleanup safety (`cargo test --lib`, 39 tests).
-- Frontend checks: `npm run typecheck`, `npm run lint`, `npm run build`.
+- Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, URL validation, storage detection across ecosystems, artifact measurement, cancellation, global cache allowlisting, cleanup safety, and dry-run previews (`cargo test --lib`, 43 tests).
+- Frontend checks: `npm run typecheck`, `npm run lint`, `npm run build`. Storage Analyzer and Cleanup Manager are lazy-loaded feature chunks.
 - The debug desktop binary can be launched as a smoke check after a full build.

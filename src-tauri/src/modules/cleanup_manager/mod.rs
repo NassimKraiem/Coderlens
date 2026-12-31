@@ -50,7 +50,15 @@ mod tests {
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        cleanup(&root.to_string_lossy(), &paths, &mut |_| {}).expect("cleanup")
+        cleanup(&root.to_string_lossy(), &paths, false, &mut |_| {}).expect("cleanup")
+    }
+
+    fn run_preview(root: &Path, paths: &[PathBuf]) -> CleanupResult {
+        let paths: Vec<String> = paths
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        cleanup(&root.to_string_lossy(), &paths, true, &mut |_| {}).expect("preview")
     }
 
     #[test]
@@ -195,9 +203,12 @@ mod tests {
         ];
         let mut updates = Vec::new();
 
-        let result = cleanup(&fixture.root.to_string_lossy(), &paths, &mut |progress| {
-            updates.push(progress)
-        })
+        let result = cleanup(
+            &fixture.root.to_string_lossy(),
+            &paths,
+            false,
+            &mut |progress| updates.push(progress),
+        )
         .expect("cleanup");
 
         assert_eq!(result.removed, 1);
@@ -213,6 +224,7 @@ mod tests {
         assert!(cleanup(
             &fixture.root.join("missing").to_string_lossy(),
             &[],
+            false,
             &mut |_| {},
         )
         .is_err());
@@ -220,9 +232,80 @@ mod tests {
         let error = cleanup(
             &file.to_string_lossy(),
             &[file.to_string_lossy().into_owned()],
+            false,
             &mut |_| {},
         )
         .expect_err("file root");
         assert!(error.contains("not a directory"));
+    }
+
+    #[test]
+    fn preview_reports_candidates_without_deleting_anything() {
+        let fixture = Fixture::new();
+        fixture.write("web/package.json", b"{}");
+        fixture.write("web/package-lock.json", b"{}");
+        fixture.write("web/node_modules/pkg/index.js", b"0123456789");
+        fixture.write("web/src/app.ts", b"source");
+        let outside = fixture._temp.path().join("outside");
+        fs::create_dir_all(&outside).expect("outside");
+        fs::write(outside.join("data.txt"), b"keep").expect("outside file");
+
+        let node_modules = fixture.root.join("web/node_modules");
+        let result = run_preview(
+            &fixture.root,
+            &[
+                node_modules.clone(),
+                fixture.root.join("web/src"),
+                fixture.root.clone(),
+                outside.clone(),
+                fixture.root.join("missing"),
+            ],
+        );
+
+        assert!(result.dry_run);
+        assert_eq!(result.requested, 5);
+        assert_eq!(result.removed, 0);
+        assert_eq!(result.failed, 0);
+        assert_eq!(result.skipped, 4);
+        assert_eq!(result.freed_bytes, 10);
+        assert!(node_modules.join("pkg/index.js").exists());
+        assert!(fixture.root.join("web/src/app.ts").exists());
+        assert!(outside.join("data.txt").exists());
+
+        let would_remove: Vec<_> = result
+            .items
+            .iter()
+            .filter(|item| item.status == CleanupItemStatus::WouldRemove)
+            .collect();
+        assert_eq!(would_remove.len(), 1);
+        assert_eq!(would_remove[0].name, "node_modules");
+        assert_eq!(would_remove[0].size_bytes, 10);
+    }
+
+    #[test]
+    fn preview_skips_duplicate_and_overlapping_selections() {
+        let fixture = Fixture::new();
+        fixture.write("web/package.json", b"{}");
+        fixture.write("web/package-lock.json", b"{}");
+        fixture.write("web/node_modules/pkg/index.js", b"12345");
+        let node_modules = fixture.root.join("web/node_modules");
+        let nested = node_modules.join("pkg");
+        let result = run_preview(
+            &fixture.root,
+            &[nested.clone(), node_modules.clone(), node_modules.clone()],
+        );
+
+        assert!(result.dry_run);
+        assert_eq!(result.removed, 0);
+        assert_eq!(result.skipped, 2);
+        assert_eq!(
+            result
+                .items
+                .iter()
+                .filter(|item| item.status == CleanupItemStatus::WouldRemove)
+                .count(),
+            1
+        );
+        assert!(nested.join("index.js").exists());
     }
 }
