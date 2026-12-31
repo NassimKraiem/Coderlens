@@ -1,19 +1,46 @@
 # GitTracker
 
-GitTracker is a Tauri v2 desktop application that scans a directory tree and shows where Git repositories live in it. It classifies every directory, summarizes repository state (branch, dirty files, remotes, last commit), and lets you open folders, editors, terminals, or remote URLs without leaving the app.
+GitTracker is a Tauri v2 desktop application for exploring source workspaces. It scans a directory tree to show where Git repositories live, analyzes development artifacts and large regenerable folders, and provides a guarded cleanup workflow for reclaiming disk space.
 
 ## Features
+
+### Git Explorer
 
 - Recursive directory scan with live progress, cancellation, and partial results when cancelled.
 - Per-directory classification: repository, nested repository, inside another repository, not a repository, ignored, error.
 - Repository inspection via the system `git` CLI: branch / detached HEAD / unborn branch, dirty working-tree counts, bare repositories, linked worktrees, remotes, and last commit.
 - Expandable tree view with search, sort order, filter chips (repositories, non-Git, nested, dirty, no remote), and an optional flat list view when filtering or searching.
-- Folder rows show a compact repository count badge when repositories exist anywhere in their subfolders, so collapsed/overview folders reveal where repositories live.
+- Folder rows show a compact repository count badge when repositories exist anywhere in their subfolders.
 - Dashboard with totals: directories, repositories, nested repositories, non-Git directories, ignored directories, errors, and duration.
 - Details panel (desktop side panel or slide-over) with path copy, open in Explorer / VS Code / Terminal, remote links for GitHub and GitLab, and "Initialize Git repository…" for non-repository directories.
+- Repository details include a cached storage summary (artifact count, total size, top artifacts) with an **Open in Storage Analyzer** action.
 - Configurable ignore list: built-in defaults plus user-added folder names, applied case-insensitively.
 - Optional file display (`includeFiles` scan option).
-- Light/dark theme, persisted preferences: last root, scan history (up to 8 entries), extra ignored folder names, show-files toggle, theme.
+
+### Storage Analyzer
+
+- Scans a workspace without following symlinks or junctions and reports total artifact bytes, measured files, ignored directories, and unreadable paths.
+- Detects regenerable development artifacts across JavaScript/TypeScript, Python, Rust, Go, .NET, Java/Kotlin, Unity, Unreal Engine, mobile (Expo/Metro, Xcode, CocoaPods), and general OS/project caches.
+- Uses project marker context (`package.json`, lockfiles, `Cargo.toml`, `go.mod`, `*.csproj`, Gradle/Maven files, Unity/Xcode/Unreal markers) so generic names such as `build`, `target`, and `bin` are not misclassified.
+- Each artifact reports ecosystem, category, safety level, confidence, file count, size, exact path, detection reason, and detector ID.
+- Explorer UI with search, ecosystem/category/safety filters, sorting, flat list and hierarchical tree views, desktop details panel, and mobile slide-overs.
+- Selection workflow distinguishes **Safe to regenerate**, **Potentially removable**, **Requires caution**, and **Do not remove** (cleanup disabled).
+- Rescan, cancellation, additional excluded folder names, and per-project context. Detected artifact subtrees are measured once and not scanned recursively.
+
+### Cleanup Manager
+
+- Shows the current selection with sizes, safety badges, detection reasons, and caution callouts.
+- Permanent-delete confirmation dialog listing every exact path, requiring an explicit acknowledgement switch.
+- Backend revalidation of every candidate against the same detector registry and filesystem safety checks immediately before deletion.
+- Rejects the scanned root, paths outside the root, `.git` metadata, symlink/junction components, non-artifacts, `doNotRecommend` items, duplicates, and nested/overlapping selections.
+- Progress events and a per-item result report (removed, failed, skipped with reason), plus a locally persisted history of recent cleanups.
+- Global developer cache discovery and cleanup for npm, pnpm, Yarn, pip, Go, NuGet, Cargo, and Gradle. Automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by GitTracker.
+- Permanent deletion does not use the Recycle Bin; this is stated in the UI and tracked in [TODO.md](TODO.md).
+
+### Application shell
+
+- Feature navigation between Git Explorer, Storage Analyzer, and Cleanup Manager; the active feature is persisted.
+- Light/dark theme, persisted preferences, and shared tooltip/toast infrastructure.
 - Cross-platform architecture (Windows, macOS, Linux) with platform-specific open actions; primary target is Windows.
 
 ## Requirements
@@ -64,54 +91,79 @@ cargo build --manifest-path src-tauri\Cargo.toml
 
 ## Usage
 
-1. Click **Choose folder** in the sidebar and pick the directory you want to scan (or reuse a previous scan from history).
+### Git Explorer
+
+1. Open **Git Explorer** and click **Choose folder** in the sidebar (or reuse a previous scan from history).
 2. Watch progress in the dashboard; **Cancel** stops the scan and keeps the partial tree.
-3. Browse the tree (or filter/search for a flat directory list). Use the filter chips to focus on repositories, non-Git directories, nested repositories, dirty repositories, or repositories without remotes.
+3. Browse the tree or filter/search for a flat directory list. Use filter chips to focus on repositories, non-Git directories, nested repositories, dirty repositories, or repositories without remotes.
 4. Select a directory or file to inspect details and run actions:
    - **Explorer / Reveal** opens Windows Explorer at the folder or selects the file.
    - **VS Code** opens the path with `code --reuse-window`.
    - **Terminal** opens a new PowerShell window in the directory.
    - **Copy path** copies the path to the clipboard.
-   - Remote links open GitHub/GitLab repository pages in the browser for recognized `github.com` / `gitlab.com` remote URLs (SSH and HTTPS forms).
+   - Remote links open GitHub/GitLab repository pages for recognized `github.com` / `gitlab.com` remote URLs (SSH and HTTPS forms).
    - **Initialize Git repository…** runs `git init` in a non-repository directory after confirmation (warns when the directory is nested inside an existing repository).
 5. Manage ignored folder names in the sidebar; changes apply on the next scan.
+6. In repository details, review the **Storage** section and use **Open in Storage Analyzer** to analyze that repository and select artifacts.
+
+### Storage Analyzer
+
+1. Open **Storage Analyzer** and choose a workspace folder, or arrive from a repository's **Open in Storage Analyzer** action.
+2. Review totals and browse artifacts in list or tree view. Filter by search text, ecosystem, category, safety, or sort order.
+3. Select artifacts individually or use **Select safe**. Items marked **Do not remove** cannot be selected.
+4. Inspect a selected artifact for its safety explanation, confidence, detection reason, exact path, and Reveal / VS Code / Terminal actions.
+5. Use the sidebar or top controls to change the workspace folder, rescan, or cancel. Add extra folder names to the **Excluded directories** list to skip them on future scans; changes take effect after a rescan.
+6. Open **Cleanup Manager** to review the selection and confirm deletion.
+
+### Cleanup Manager
+
+1. Review the selected artifacts, estimated space, and any caution warnings.
+2. Use **Select safe to regenerate** to queue only safe artifacts, or return to the Storage Analyzer to add/remove items.
+3. Click **Review & clean up…**, read the exact path list, enable the acknowledgement switch, and confirm. Deletion is permanent and bypasses the Recycle Bin.
+4. Review per-item removed / failed / skipped results and the locally stored cleanup history. Failed items stay selected for another attempt.
+5. Under **Global developer caches**, click **Detect global caches** to inspect tool caches found on the system. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by GitTracker.
 
 ## Storage keys
 
 Preferences are stored in browser `localStorage` of the app webview:
 
-- `gittracker.root` – last scanned root path
-- `gittracker.history` – up to 8 recent scans `{ path, scannedAt, repositories }`
-- `gittracker.extraIgnored` – user-defined ignored folder names
-- `gittracker.showFiles` – whether scans include files
+- `gittracker.feature` – active feature (`"git"`, `"storage"`, or `"cleanup"`)
+- `gittracker.root` – last scanned Git root path
+- `gittracker.history` – up to 8 recent Git scans `{ path, scannedAt, repositories }`
+- `gittracker.extraIgnored` – user-defined ignored folder names for Git scans
+- `gittracker.showFiles` – whether Git scans include files
 - `gittracker.theme` – `"light"` or `"dark"`
+- `gittracker.storage.root` – last scanned storage workspace path
+- `gittracker.storage.extraIgnored` – additional folder names skipped by storage scans
+- `gittracker.storage.cleanupHistory` – up to 10 recent cleanup summaries
+- `gittracker.storage.view` – storage explorer view (`"list"` or `"tree"`)
 
 ## Project structure
 
 ```
 assets/                 app icon source
-docs/                   architecture and Git detection documentation
+docs/                   architecture, Git detection, and storage detection documentation
 src/                    React + TypeScript frontend
-  app/                  application shell (App, AppHeader, providers)
+  app/                  application shell (App, AppHeader, feature navigation)
   shared/               reusable UI, hooks, utilities and system APIs
   features/
     git-explorer/       Git Explorer feature (components, hooks, services, types)
-    storage-analyzer/   reserved module placeholder
-    cleanup-manager/    reserved module placeholder
+    storage-analyzer/   Storage Analyzer feature, workspace context, repository storage hook
+    cleanup-manager/    Cleanup Manager feature (selection review, cleanup, global caches)
 src-tauri/              Rust backend (Tauri v2)
   src/lib.rs            bootstrap and command registration
-  src/app/              managed task state (cancellation)
+  src/app/              managed task state (independent Git and storage cancellation)
   src/shared/           reusable fs, process, progress and system helpers
   src/modules/
-    git-explorer/       commands, service, models, git adapter, scanner
-    storage-analyzer/   reserved module placeholder
-    cleanup-manager/    reserved module placeholder
+    git_explorer/       commands, service, models, git adapter, scanner
+    storage_analyzer/   models, markers, detectors, scanner, global caches, service, commands
+    cleanup_manager/    models, service, commands
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flow, and [docs/GIT_DETECTION.md](docs/GIT_DETECTION.md) for classification rules and edge cases.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flow, [docs/GIT_DETECTION.md](docs/GIT_DETECTION.md) for Git classification rules, and [docs/STORAGE_DETECTION.md](docs/STORAGE_DETECTION.md) for artifact rules, cleanup safety, and global cache behavior.
 
 ## Tests and verification
 
-- Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, and URL validation (`cargo test --lib`).
+- Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, URL validation, storage detection across ecosystems, artifact measurement, cancellation, global cache allowlisting, and cleanup safety (`cargo test --lib`, 39 tests).
 - Frontend checks: `npm run typecheck`, `npm run lint`, `npm run build`.
-- The debug desktop binary was launched as a smoke check after a full build.
+- The debug desktop binary can be launched as a smoke check after a full build.

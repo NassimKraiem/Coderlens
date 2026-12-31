@@ -45,3 +45,24 @@ impl TaskState {
         }
     }
 }
+
+/// Separate cancellation slot for storage scans, so starting a storage scan
+/// does not cancel an in-flight Git Explorer scan (and vice versa).
+#[derive(Default)]
+pub struct StorageTaskState {
+    inner: TaskState,
+}
+
+impl StorageTaskState {
+    pub fn begin(&self) -> Result<Arc<AtomicBool>, String> {
+        self.inner.begin()
+    }
+
+    pub fn cancel(&self) {
+        self.inner.cancel();
+    }
+
+    pub fn finish(&self, token: &Arc<AtomicBool>) {
+        self.inner.finish(token);
+    }
+}

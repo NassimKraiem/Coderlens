@@ -26,11 +26,13 @@ const MAX_HISTORY_ENTRIES = 8;
 export interface GitExplorerPageProps {
   sidebarOpen: boolean;
   onCloseSidebar: () => void;
+  onOpenStorage?: (path: string) => void;
 }
 
 export function GitExplorerPage({
   sidebarOpen,
   onCloseSidebar,
+  onOpenStorage,
 }: GitExplorerPageProps) {
   const { result, error, progress, scanning, scan, cancel } = useScanner();
 
@@ -277,7 +279,11 @@ export function GitExplorerPage({
       </main>
 
       <aside className="hidden w-96 shrink-0 border-l bg-muted/20 xl:block">
-        <DetailsPanel entry={selectedEntry} onRequestInit={setInitTarget} />
+        <DetailsPanel
+          entry={selectedEntry}
+          onRequestInit={setInitTarget}
+          onOpenStorage={onOpenStorage}
+        />
       </aside>
 
       {sidebarOpen && (
@@ -291,6 +297,7 @@ export function GitExplorerPage({
           <DetailsPanel
             entry={selectedEntry}
             onRequestInit={setInitTarget}
+            onOpenStorage={onOpenStorage}
             hideHeader
           />
         </SlideOver>

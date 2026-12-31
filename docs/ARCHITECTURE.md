@@ -1,14 +1,26 @@
 # Architecture
 
-GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git and OS integration; a React frontend renders feature modules inside an application shell. The current implemented feature is **Git Explorer**; the structure reserves boundaries for **Storage Analyzer** and **Cleanup Manager** without implementing them.
+GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git, cleanup, and OS integration; a React frontend renders three feature modules inside an application shell. The implemented features are **Git Explorer**, **Storage Analyzer**, and **Cleanup Manager**. Storage Analyzer and Cleanup Manager share a workspace selection through a feature-level provider, while Git Explorer remains independent.
 
-## High-level flow
+## High-level flows
+
+### Git Explorer
 
 1. The user picks a root folder (Tauri dialog plugin) or reuses the last scanned root from `localStorage`.
 2. The frontend calls `scan_directory(root, options)`.
-3. The backend runs the scan on a blocking worker thread, emitting throttled `scan-progress` events, and returns a serialized `ScanResult`.
+3. The backend runs the scan on a blocking worker thread, emits throttled `scan-progress` events, and returns a serialized `ScanResult`.
 4. The frontend stores the result in the feature's `useScanner` hook, derives filtered/sorted views with pure helpers, and renders the dashboard, tree, and details panel.
 5. Detail actions call backend commands (`open_in_*`, `init_git`, `open_url`). Initializing a repository triggers a rescan.
+6. Selecting a repository calls the public `useRepositoryStorage(path)` hook from Storage Analyzer, which invokes `analyze_repository_storage(root)` through an in-memory cache and displays a compact summary in repository details.
+
+### Storage Analyzer and Cleanup Manager
+
+1. `App` wraps the shell in `StorageWorkspaceProvider` so selection and scan state survive feature navigation.
+2. The user picks a workspace root (dialog or `scan_storage`) or opens a repository from Git Explorer. The shell calls `scanRoot(path)` and switches to Storage Analyzer.
+3. The backend runs `scan_storage(root, options)` on a blocking worker, emits throttled `storage-scan-progress` events, and returns a `StorageScanResult` with artifacts sorted by size.
+4. The frontend context stores the result, progress, selection, cleanup history, cleanup progress, and last cleanup. Selection is derived from artifact paths and filtered through the current result.
+5. Cleanup Manager reviews the selection and calls `cleanup_artifacts(root, paths)`. The backend revalidates every candidate through Storage Analyzer's public `revalidate_candidate` bridge, deletes accepted paths, emits `cleanup-progress`, and returns a per-item report. The frontend invalidates the repository storage cache, rescans, and keeps only failed paths selected.
+6. Global caches are discovered on demand with `get_global_caches` and cleaned with `clean_global_cache(id)` using only hardcoded allowlisted commands.
 
 ## Backend (`src-tauri/src`)
 
@@ -16,7 +28,7 @@ GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git
 main.rs                      native entry point
 lib.rs                       app bootstrap: plugins, managed state, command registration
 app/
-  state.rs                   TaskState: active-task cancellation registry
+  state.rs                   TaskState (Git) and StorageTaskState (storage) cancellation registries
 shared/
   fs.rs                      path resolution, existing_path, symlink target helper
   process.rs                 hidden process configuration, failure_message, check_launch
@@ -26,14 +38,24 @@ shared/
     commands.rs              thin Tauri commands for system actions
 modules/
   git_explorer/
-    mod.rs                   public module declaration
-    commands.rs              thin Tauri commands (scan/cancel/ignored/init)
-    service.rs               scan orchestration, progress throttling, git init
+    mod.rs / commands.rs / service.rs
     scanner.rs               traversal, classification, ignore rules, stats, tests
     git.rs                   Git CLI adapter, detection/inspection parsing, tests
     models.rs                serialized Git Explorer models
-  storage_analyzer/mod.rs    reserved placeholder (no functionality yet)
-  cleanup_manager/mod.rs     reserved placeholder (no functionality yet)
+  storage_analyzer/
+    mod.rs                   public interface: command re-exports, ArtifactKind, revalidate_candidate
+    models.rs                artifacts, stats, progress, global cache models
+    markers.rs               ProjectContext marker accumulation
+    detectors.rs             Detector trait, registry, and ecosystem rules + tests
+    scanner.rs               traversal, subtree measurement, cancellation, inspect_candidate + tests
+    global_caches.rs         tool-discovered cache catalog, allowlisted commands + tests
+    service.rs               blocking scan/repository/global-cache services, progress events
+    commands.rs              thin Tauri commands
+  cleanup_manager/
+    mod.rs                   module declaration + tests
+    models.rs                cleanup result/progress/item models
+    service.rs               safety validation, overlap resolution, deletion, progress
+    commands.rs              thin cleanup command
 ```
 
 ### Layer responsibilities
@@ -41,64 +63,71 @@ modules/
 | Layer | Owns | Must not contain |
 | --- | --- | --- |
 | `lib.rs` | Plugins, managed state, command registration | Business logic, scanner code, OS launching |
-| `app::state` | Active task cancellation token lifecycle | Feature-specific scan logic |
+| `app::state` | Cancellation token lifecycle for Git and storage scans | Feature-specific scan logic |
 | `shared::fs` | Path resolution and filesystem predicates | Git classification or feature policy |
 | `shared::process` | Process configuration and output parsing helpers | Git-specific arguments or feature commands |
 | `shared::progress` | Generic emission throttling | Progress payloads or event names |
 | `shared::system` | OS launch service and thin IPC wrappers for open actions | Git repository logic |
-| `modules::git_explorer::commands` | Tauri command adapters with the existing public names | Business logic |
-| `modules::git_explorer::service` | Scan orchestration, cancellation integration, progress emission, init delegation | Tauri command registration, OS launch implementation |
-| `modules::git_explorer::scanner` | Directory traversal/classification, ignore rules, stats, tree building | Tauri commands, process configuration |
-| `modules::git_explorer::git` | Git CLI invocation, repository detection, status/remote/commit parsing | Traversal, stats, commands |
+| `modules::git_explorer` | Git traversal, classification, inspection, init | Storage or cleanup policy |
+| `modules::storage_analyzer` | Artifact models, marker context, detector registry, scanning, size measurement, global cache catalog and cleanup | Tauri registration, file deletion policy |
+| `modules::cleanup_manager` | Cleanup selection validation, deletion, reporting | Detector rules (calls `storage_analyzer::revalidate_candidate`) |
 
-`lib.rs` is the only place that registers commands. `modules::git_explorer::mod` exports only `commands`; internals (`git`, `scanner`, `models`, `service`) stay private to the module. Shared infrastructure is reusable without importing Git Explorer internals.
+`lib.rs` is the only place that registers commands. Feature modules expose only their public interface to other modules: cleanup manager imports `revalidate_candidate` and `ArtifactKind` from `modules::storage_analyzer`, not its scanner internals.
 
-### IPC commands (unchanged contract)
+### IPC commands
 
 | Command | Arguments | Result | Registered from |
 | --- | --- | --- | --- |
 | `scan_directory` | `root: string`, `options: ScanOptions` | `ScanResult` | `modules::git_explorer::commands` |
 | `cancel_scan` | none | `void` | `modules::git_explorer::commands` |
 | `get_default_ignored_dirs` | none | `string[]` | `modules::git_explorer::commands` |
+| `init_git` | `path: string` | `void` | `modules::git_explorer::commands` |
+| `scan_storage` | `root: string`, `options: StorageScanOptions` | `StorageScanResult` | `modules::storage_analyzer::commands` |
+| `cancel_storage_scan` | none | `void` | `modules::storage_analyzer::commands` |
+| `analyze_repository_storage` | `root: string` | `StorageScanResult` | `modules::storage_analyzer::commands` |
+| `get_global_caches` | none | `GlobalCache[]` | `modules::storage_analyzer::commands` |
+| `clean_global_cache` | `id: string` | `GlobalCacheCleanResult` | `modules::storage_analyzer::commands` |
+| `cleanup_artifacts` | `root: string`, `paths: string[]` | `CleanupResult` | `modules::cleanup_manager::commands` |
 | `open_in_explorer` | `path: string` | `void` | `shared::system::commands` |
 | `open_in_vscode` | `path: string` | `void` | `shared::system::commands` |
 | `open_terminal` | `path: string` | `void` | `shared::system::commands` |
 | `open_url` | `url: string` | `void` | `shared::system::commands` |
-| `init_git` | `path: string` | `void` | `modules::git_explorer::commands` |
 
-`ScanOptions` fields: `additionalIgnored: string[]`, `includeFiles: boolean` (both default to empty/false).
+`ScanOptions` fields: `additionalIgnored: string[]`, `includeFiles: boolean` (both default to empty/false). `StorageScanOptions` has `additionalIgnored: string[]` (default empty).
 
-### Event
+### Events
 
-`scan-progress` payload (Git Explorer contract):
+| Event | Payload | Producer |
+| --- | --- | --- |
+| `scan-progress` | `{ scanned, repositories, currentPath }` | Git Explorer service |
+| `storage-scan-progress` | `{ scanned, artifacts, bytes, currentPath }` | Storage Analyzer service |
+| `cleanup-progress` | `{ completed, total, currentPath, freedBytes }` | Cleanup Manager service |
 
-```ts
-{ scanned: number; repositories: number; currentPath: string }
-```
-
-Emitted by the Git Explorer service during traversal, throttled to at most one event per 80 ms using `shared::progress::Throttle`.
+All are emitted from blocking worker threads, throttled to at most one event per 80 ms using `shared::progress::Throttle`.
 
 ### Concurrency and cancellation
 
-- `app::state::TaskState` stores an `Arc<AtomicBool>` for the active task behind a `Mutex`, managed by Tauri.
-- `service::scan` calls `TaskState::begin()`, which replaces the token and cancels the previous one, so at most one scan runs at a time.
-- The scanner checks the token periodically; when cancelled it returns a partial `ScanResult` with `cancelled: true`.
-- The scan runs inside `tauri::async_runtime::spawn_blocking`, so the async command does not block the runtime.
-- `TaskState::finish(&token)` clears the registration only when it still points to the finished scan.
+- `app::state::TaskState` stores an `Arc<AtomicBool>` for the active Git scan behind a `Mutex`.
+- `app::state::StorageTaskState` stores a separate token for storage scans. Starting a storage scan cancels only the previous storage scan; Git scans are unaffected, and vice versa.
+- Starting a new scan via `begin()` cancels the previous token in the same slot; `finish(&token)` clears the slot only when the token still matches. A superseded frontend request is ignored by its request ID, and a newly started storage scan supersedes the previous one.
+- Cancelled scanner runs return partial results with `cancelled: true`; a cancelled artifact measurement is omitted so partial sizes only count fully measured artifacts.
+- All long-running scans, repository analysis, global cache operations, and cleanup run inside `tauri::async_runtime::spawn_blocking`.
+- Cleanup is intentionally not cancellable once deletion starts; every accepted item is revalidated immediately before removal.
 
-### Extending the backend
+### Safety boundaries
 
-- **New detector (Storage Analyzer):** detectors live inside `modules/storage_analyzer`, registered by a module-internal registry so adding an ecosystem detector does not modify unrelated modules. Reuse `shared::fs`, `shared::process`, `shared::progress`, and `TaskState`; define the analyzer's own progress payload/event name instead of reusing Git Explorer's `scan-progress` contract.
-- **New commands:** add thin command handlers in the owning module, delegate to its service, and register them in `lib.rs`. Do not add business logic to `lib.rs`.
-- **Shared code:** promote an item to `shared` only when at least two modules need it; avoid feature imports across modules (cleanup manager should call storage analyzer's public interface, not its internals).
+- **Storage scanner:** never follows symlinks or junctions, skips `.git`, caps recorded issues at 100 while still counting errors, measures each detected artifact subtree once, and does not descend into detected artifacts.
+- **Detector registry:** rules only emit artifacts when marker context or a specific tool-generated name justifies it. Source/config/runtime paths (`.env`, `.vscode`, `.idea`, `src`, `assets`, `config`, etc.) are never emitted. `node_modules` safety depends on manifest + lockfile; ambiguous folders (`env`, Unity `Saved`, `.vs`) require caution; `doNotRecommend` blocks cleanup.
+- **Cleanup service:** canonicalizes root and candidates; rejects missing/non-regular paths, symlink components, `.git` path segments, the root itself, outside-root paths, duplicates, overlapping parent/child selections, detector failures, and `doNotRecommend` results. It performs the detector revalidation and symlink check immediately before `remove_dir_all`/`remove_file`.
+- **Global caches:** paths are discovered from tool commands or standard environment locations. Cleanup only runs hardcoded catalog commands (npm, pnpm, pip, Go, NuGet); Windows batch shims run through `cmd.exe /D /S /C` with fixed catalog arguments. No user or directory-derived string is passed to a command. Yarn, Cargo, and Gradle caches are manual-only with instructions. Global cache cleanup is a separate explicit action, not part of workspace cleanup.
 
 ## Frontend (`src`)
 
 ```
 main.tsx                     React entry point
 app/
-  App.tsx                    shell: providers, theme, header, active feature slot, toaster
-  AppHeader.tsx              top bar and mobile sidebar trigger
+  App.tsx                    shell: StorageWorkspaceProvider, theme, header, feature pages, toaster
+  AppHeader.tsx              top bar, feature navigation, theme toggle, mobile sidebar trigger
 shared/
   api/system.ts              Tauri wrappers: open-in commands, folder picker
   components/
@@ -109,67 +138,72 @@ shared/
     useTheme.ts              theme persistence and DOM class toggling
   lib/
     clipboard.ts             clipboard write with fallback
-    format.ts                date/time/path formatting
+    format.ts                bytes, date/time, path formatting
     utils.ts                 cn helper and errorMessage
 features/
   git-explorer/
-    index.ts                 explicit public interface (GitExplorerPage + props)
+    index.ts                 public interface (GitExplorerPage + props)
     GitExplorerPage.tsx      feature composition + feature state orchestration
-    components/              Dashboard, TreePanel, DetailsPanel, Sidebar, dialogs, badges, icons
-    hooks/useScanner.ts      scan lifecycle, progress subscription, cancel
+    components/              Dashboard, TreePanel, DetailsPanel, Sidebar, dialogs, badges
+    hooks/useScanner.ts      Git scan lifecycle, progress subscription, cancel
     services/api.ts          Git Explorer Tauri wrappers + scan-progress listener
     lib/                     tree filters/counts/sorting, kinds metadata, remote URL parsing
     types.ts                 Git Explorer data/contract types
-  storage-analyzer/index.ts  reserved placeholder (no functionality yet)
-  cleanup-manager/index.ts   reserved placeholder (no functionality yet)
+  storage-analyzer/
+    index.ts                 public interface: page, provider, workspace hook, repository hook, SAFETY_META, types
+    StorageAnalyzerPage.tsx  analyzer layout, dashboard, explorer, details, scanning states
+    StorageWorkspaceContext.tsx  provider: scan state, selection, exclusions, cleanup lifecycle
+    storage-context.ts       context object, value type, useStorageWorkspace hook
+    hooks/useStorageScanner.ts   storage scan lifecycle and progress
+    hooks/useRepositoryStorage.ts cached repository artifact analysis
+    components/              ArtifactExplorer, ArtifactDetails, StorageSidebar
+    services/api.ts          storage/cleanup/global-cache wrappers + cache + event listeners
+    lib/storage.ts           labels, safety metadata, selectability, artifact tree builder
+    types.ts                 artifact, scan, cleanup, global cache types
+  cleanup-manager/
+    index.ts                 public interface (CleanupManagerPage + props)
+    CleanupManagerPage.tsx   selection review, confirmation, results, history, global caches
 ```
 
 ### Frontend boundaries
 
-- **Application shell (`app/`)**: theme, `TooltipProvider`, `AppHeader`, global `Toaster`, and the active feature slot. It owns only shell-level UI state (currently the mobile sidebar drawer flag) and passes it to the feature through explicit props (`GitExplorerPageProps`). Adding feature navigation means switching the rendered feature page in `App.tsx`; features do not import each other.
-- **Feature (`features/git-explorer/`)**: owns all Git Explorer state (root path, history, ignore lists, filters, expansion, selection, dialogs) and layout. External code imports only from `@/features/git-explorer` (`index.ts`); components, hooks and helpers are internal.
-- **Shared frontend infrastructure (`shared/`)**: reusable UI primitives, `SlideOver`, general hooks, formatting/clipboard utilities, and system APIs. Items used by only one feature stay inside that feature (e.g. `tree.ts`, `git-remote.ts`, `kinds.ts`).
-- **Backend communication (`services/api.ts`, `shared/api/system.ts`)**: the only place invoking Tauri commands; typed wrappers mirror Rust models.
+- **Application shell (`app/`):** owns theme, `StorageWorkspaceProvider`, `TooltipProvider`, `AppHeader`, global `Toaster`, feature navigation (`gittracker.feature`), mobile sidebar flag, and navigation callbacks. It renders one feature page at a time and passes explicit props (`onOpenStorage`, `onOpenCleanup`, `onNavigateAnalyzer`). Features do not import each other's internals.
+- **Git Explorer:** imports only the public Storage Analyzer interface (`useRepositoryStorage`, `SAFETY_META`) for its repository details summary. It accepts `onOpenStorage` from the shell and does not own storage state.
+- **Storage Analyzer:** owns workspace scanning, selection state, exclusions, and cleanup execution via `StorageWorkspaceProvider`. External consumers import only `@/features/storage-analyzer` (`index.ts`). Context/hook live in `storage-context.ts` so the provider component file only exports a component (Fast Refresh compatible).
+- **Cleanup Manager:** uses the public workspace hook value for selection/results and renders dedicated cleanup/global-cache workflows. It keeps only dialog/progress/global-cache UI state locally.
+- **Shared frontend infrastructure (`shared/`):** reusable UI primitives, `SlideOver`, general hooks, formatting/clipboard utilities, and system APIs.
+- **Backend communication (`services/api.ts`, `shared/api/system.ts`):** the only place invoking Tauri commands; typed wrappers mirror Rust models.
 
-### Feature state (Git Explorer)
+### Feature state
 
-- Persisted preferences: `rootPath`, `history`, `extraIgnored`, `showFiles`; theme is shell-level. Storage keys remain `gittracker.root`, `gittracker.history`, `gittracker.extraIgnored`, `gittracker.showFiles`, `gittracker.theme`.
-- Session state: `filter`, `search`, `sort`, `expandedState` (keyed by scan root so a new root starts with only the root expanded), `selectedPath` (falls back to the root entry if no longer present), right-hand details slide-over, and repository-initialization dialog state.
-- On mount the last root is scanned once (StrictMode-safe guard) and default ignored names are fetched for display.
-
-### Rendering layout and view behavior
-
-- `AppHeader` is rendered by the shell; everything below it is provided by `GitExplorerPage`.
-- Desktop left aside (≥ `lg`): feature `Sidebar` with folder selection, include-files switch, ignore lists, and scan history; on smaller screens the same sidebar renders inside a shared left `SlideOver` controlled by the shell.
-- Main column: `Dashboard` (stats cards, progress/status, retry/cancel) and `TreePanel` (search, sort, filter chips; tree or flat list; empty/loading/error/no-match states; keyboard navigation).
-- Desktop right aside (≥ `xl`): `DetailsPanel`; smaller screens use a right `SlideOver`.
-- Tree view is used when filter is "all" and search is empty; otherwise a flat directory list shows matching directories. Files appear only when `includeFiles` is enabled and sort after directories.
-- Filter chips: all, repositories, non-Git, nested, dirty, no remote. Folder rows show a descendant repository count badge computed by `countDescendantRepositories`; directory details repeat the count.
+- **Git Explorer:** persisted `rootPath`, `history`, `extraIgnored`, `showFiles` (`gittracker.root`, `gittracker.history`, `gittracker.extraIgnored`, `gittracker.showFiles`); session `filter`, `search`, `sort`, `expandedState`, `selectedPath`, slide-over, and init-dialog state. Auto-loads the last root once with a StrictMode-safe guard.
+- **Storage workspace:** persisted `rootPath`, extra exclusions, cleanup history, and explorer view (`gittracker.storage.*`); session scan result/progress, selected paths, cleaning flag, cleanup progress, and last cleanup. `ensureLoaded` auto-scans a remembered root once per root. New root scans clear selection and last cleanup; cleanup rescans preserve only failed paths.
+- **Repository storage cache:** module-level `Map<repositoryPath, StorageScanResult>` in `services/api.ts`, invalidated after workspace cleanup.
+- **Shell:** active feature, theme, and mobile sidebar drawer flag.
 
 ### Styling
 
 Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark mode (`@custom-variant dark`), `tw-animate-css`, custom `scrollbar-thin` utility, and Radix primitives for dialog, select, switch, slot, and tooltip. Sonner provides toasts from the shell-level `Toaster`.
 
-## Reusable infrastructure identified
-
-- **Backend:** `shared::fs` (path resolution/metadata), `shared::process` (hidden process config, failure parsing, launch check), `shared::progress::Throttle`, `app::state::TaskState` (cancellation), `shared::system` (OS launching). The Git Explorer scanner uses these where applicable; Storage Analyzer/Cleanup Manager should reuse them rather than reimplementing process or progress plumbing.
-- **Frontend:** `shared/components/ui`, `shared/components/SlideOver`, `shared/hooks/useTheme`, `shared/hooks/useLocalStorageState`, `shared/lib/format`, `shared/lib/clipboard`, `shared/lib/utils`, `shared/api/system.ts`.
-
 ## Architectural decisions
 
 - **System Git CLI** for accurate worktree/bare/unborn/status detection, with `GIT_OPTIONAL_LOCKS=0` and `LC_ALL=C`.
-- **Marker precheck before Git calls** keeps scans fast; ignored directories are not descended.
-- **Bounded per-repository Git calls**: one probe plus status, remotes, and last commit.
-- **Progress throttling and cancellation** keep the UI responsive and return partial results.
-- **Typed IPC**: Rust models are mirrored in `features/git-explorer/types.ts` with camelCase serialization; thin wrappers isolate `invoke` calls.
-- **Minimal abstractions**: only genuinely reusable items live in `shared`; feature-specific concepts remain inside `features/git-explorer`.
+- **Project-context marker accumulation** for storage detection keeps scans fast and avoids false positives on generic folder names without reading every manifest at each node.
+- **Pluggable detector registry** (`Detector` trait + static slice) keeps each ecosystem's rules isolated while sharing traversal, measurement, and progress.
+- **Independent scan cancellation tokens** let Git Explorer and Storage Analyzer run concurrently without cancelling each other, while still enforcing one active scan per feature.
+- **Single source of truth for cleanup classification:** cleanup manager reuses the analyzer's detector registry through a public bridge rather than duplicating artifact rules.
+- **Permanent deletion only:** cleanup bypasses the Recycle Bin; every confirmation lists exact paths and requires explicit acknowledgement.
+- **Allowlisted tool commands only** for global cache cleanup; manual-only caches display instructions, and no shell command ever contains a discovered or user-supplied path.
+- **Progress throttling and partial results** keep the UI responsive during large scans.
+- **Typed IPC:** Rust models mirror TypeScript feature types with camelCase serialization; thin wrappers isolate `invoke` calls.
 - **`cargo-platform` pinned to 0.3.3** due to the Rust 1.96.1 toolchain in this environment.
-- **No frontend test framework**: pure helpers remain small and type-checked; backend logic with parsing/classification complexity has unit tests.
+- **No frontend test framework:** pure helpers remain small and type-checked; backend logic with parsing/classification/safety complexity has unit tests.
 
 ## Remaining architectural limitations
 
-- Traversal/classification is still feature-specific in `modules::git_explorer::scanner`; `shared::fs` provides low-level helpers only. When Storage Analyzer needs full-tree traversal (including ignored directories and sizes), extract a shared walker rather than duplicating traversal logic.
-- `TaskState` tracks a single active task globally. Future features that run scans concurrently need per-feature tokens or keyed task tracking (the current single-scan behavior is intentional for Git Explorer).
+- Git Explorer and Storage Analyzer each implement their own traversal loops because their traversal policies differ (Git stops at ignored directories and skips bare repo contents; Storage measures artifact subtrees and does not follow links). A shared low-level walker could reduce duplication later.
+- No Recycle Bin/quarantine integration; deletion is permanent. See [TODO.md](../TODO.md).
+- Global cache detection covers common tools only and relies on installed CLI paths or standard environment locations; Yarn, Cargo, and Gradle remain manual cleanup.
+- Global caches are discovered only when the user requests detection; sizes are measured on demand and can be stale until refresh.
 - Manual command registration in `lib.rs` is deliberate for clarity; new modules add one line per command there.
-- The shell has a single feature slot; feature navigation UI will be added when a second feature ships.
-- No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`) is optional future work.
+- No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`) is optional future work.

@@ -9,11 +9,17 @@ import {
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
+  HardDrive,
   Info,
+  Loader2,
   SquareTerminal,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  SAFETY_META,
+  useRepositoryStorage,
+} from "@/features/storage-analyzer";
 import { DirectoryIcon } from "@/features/git-explorer/components/DirectoryIcon";
 import { KindBadge } from "@/features/git-explorer/components/KindBadge";
 import { TraitBadges } from "@/features/git-explorer/components/TraitBadges";
@@ -30,7 +36,7 @@ import {
   TooltipTrigger,
 } from "@/shared/components/ui/tooltip";
 import { copyText } from "@/shared/lib/clipboard";
-import { formatDateTime } from "@/shared/lib/format";
+import { formatBytes, formatDateTime } from "@/shared/lib/format";
 import { cn, errorMessage } from "@/shared/lib/utils";
 import { remoteWebLink } from "@/features/git-explorer/lib/git-remote";
 import { countDescendantRepositories } from "@/features/git-explorer/lib/tree";
@@ -55,12 +61,14 @@ function runAction(action: () => Promise<void>, successMessage?: string) {
 interface DetailsPanelProps {
   entry: TreeEntry | undefined;
   onRequestInit: (node: DirectoryNode) => void;
+  onOpenStorage?: (path: string) => void;
   hideHeader?: boolean;
 }
 
 export function DetailsPanel({
   entry,
   onRequestInit,
+  onOpenStorage,
   hideHeader = false,
 }: DetailsPanelProps) {
   return (
@@ -76,7 +84,7 @@ export function DetailsPanel({
         ) : entry.type === "file" ? (
           <FileDetails file={entry} />
         ) : entry.kind === "repository" && entry.repo ? (
-          <RepositoryDetails node={entry} />
+          <RepositoryDetails node={entry} onOpenStorage={onOpenStorage} />
         ) : (
           <DirectoryDetails node={entry} onRequestInit={onRequestInit} />
         )}
@@ -203,7 +211,13 @@ function ActionGrid({ path, isDir }: { path: string; isDir: boolean }) {
   );
 }
 
-function RepositoryDetails({ node }: { node: DirectoryNode }) {
+function RepositoryDetails({
+  node,
+  onOpenStorage,
+}: {
+  node: DirectoryNode;
+  onOpenStorage?: (path: string) => void;
+}) {
   const repo = node.repo;
   if (!repo) return null;
 
@@ -236,6 +250,104 @@ function RepositoryDetails({ node }: { node: DirectoryNode }) {
       <DetailSection title="Remotes">
         <RemotesList remotes={repo.remotes} />
       </DetailSection>
+
+      <DetailSection title="Storage">
+        <RepositoryStorageSection
+          path={node.path}
+          onOpenStorage={onOpenStorage}
+        />
+      </DetailSection>
+    </div>
+  );
+}
+
+function RepositoryStorageSection({
+  path,
+  onOpenStorage,
+}: {
+  path: string;
+  onOpenStorage?: (path: string) => void;
+}) {
+  const { result, loading, error } = useRepositoryStorage(path);
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-xs text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+        Analyzing development artifacts…
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+        Storage analysis failed: {error}
+      </div>
+    );
+  }
+  if (!result) return null;
+
+  const artifacts = result.artifacts;
+  if (artifacts.length === 0) {
+    return (
+      <p className="rounded-md border bg-card px-2.5 py-2 text-xs text-muted-foreground">
+        No regenerable development artifacts detected in this repository.
+      </p>
+    );
+  }
+
+  const top = artifacts.slice(0, 3);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-2 text-xs">
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <HardDrive className="size-3.5" aria-hidden="true" />
+          {artifacts.length.toLocaleString()}{" "}
+          {artifacts.length === 1 ? "artifact" : "artifacts"}
+        </span>
+        <span className="font-semibold tabular-nums">
+          {formatBytes(result.stats.totalArtifactBytes)}
+        </span>
+      </div>
+      <ul className="space-y-1">
+        {top.map((artifact) => (
+          <li
+            key={artifact.path}
+            className="flex items-center justify-between gap-2 rounded-md border bg-card/60 px-2.5 py-1.5 text-[11px]"
+            title={artifact.detectionReason}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full",
+                  SAFETY_META[artifact.safety].dotClass,
+                )}
+                aria-hidden="true"
+              />
+              <span className="truncate">{artifact.name}</span>
+            </span>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+              {formatBytes(artifact.sizeBytes)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {artifacts.length > top.length && (
+        <p className="text-[11px] text-muted-foreground">
+          + {(artifacts.length - top.length).toLocaleString()} more artifacts
+        </p>
+      )}
+      {onOpenStorage && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-start"
+          onClick={() => onOpenStorage(path)}
+        >
+          <HardDrive />
+          Open in Storage Analyzer
+        </Button>
+      )}
     </div>
   );
 }
