@@ -92,16 +92,20 @@ Preferences are stored in browser `localStorage` of the app webview:
 assets/                 app icon source
 docs/                   architecture and Git detection documentation
 src/                    React + TypeScript frontend
-  components/           UI components (tree, dashboard, details, sidebar, …)
-  components/ui/        shadcn-style primitives
-  hooks/                scanner, theme, localStorage hooks
-  lib/                  pure helpers (tree filters, remotes, formatting, Tauri wrappers)
+  app/                  application shell (App, AppHeader, providers)
+  shared/               reusable UI, hooks, utilities and system APIs
+  features/
+    git-explorer/       Git Explorer feature (components, hooks, services, types)
+    storage-analyzer/   reserved module placeholder
+    cleanup-manager/    reserved module placeholder
 src-tauri/              Rust backend (Tauri v2)
-  src/models.rs         serialized data models
-  src/git.rs            Git CLI detection and inspection
-  src/scanner.rs        traversal, classification, ignore rules, stats
-  src/actions.rs        open-in actions and git init
-  src/lib.rs            IPC commands and scan state
+  src/lib.rs            bootstrap and command registration
+  src/app/              managed task state (cancellation)
+  src/shared/           reusable fs, process, progress and system helpers
+  src/modules/
+    git-explorer/       commands, service, models, git adapter, scanner
+    storage-analyzer/   reserved module placeholder
+    cleanup-manager/    reserved module placeholder
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flow, and [docs/GIT_DETECTION.md](docs/GIT_DETECTION.md) for classification rules and edge cases.
