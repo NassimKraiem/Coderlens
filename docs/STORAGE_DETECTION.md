@@ -198,7 +198,7 @@ In SwiftPM context (`Package.swift` or `Package.resolved`):
 7. A final `symlink_metadata` check rejects paths that became links or vanished; the current artifact kind (`Directory` or `File`) decides whether `remove_dir_all` or `remove_file` is used.
 8. Removed bytes are added only after successful deletion. Failures include the OS error; skipped items include the safety reason. Progress is emitted per item, throttled to 80 ms.
 
-Cleanup is **permanent** and does not use the Recycle Bin or a quarantine folder. Once deletion loop begins there is no cancellation path. Items are processed sequentially; a failure does not stop remaining items.
+Cleanup is **permanent** and does not use the Recycle Bin or a quarantine folder. Once deletion loop begins there is no cancellation path. Items are processed sequentially; a failure does not stop remaining items. After a successful cleanup call the frontend publishes a path-scoped `cleanup` invalidation: overlapping storage and Git scan snapshots are marked stale, affected repository storage snapshots are discarded, and the storage workspace starts a fresh scan.
 
 ### Dry-run preview
 
@@ -212,7 +212,7 @@ Cleanup is **permanent** and does not use the Recycle Bin or a quarantine folder
 
 ## Global developer caches
 
-Global caches live outside the scanned workspace. The frontend automatically requests discovery when Cleanup Manager opens when no snapshot is fresh (the module keeps a 60-second snapshot with **Last checked** timestamp); **Refresh caches** always forces discovery. The backend builds a fixed catalog and retains entries whose paths exist, measuring sizes without following links.
+Global caches live outside the scanned workspace. The frontend automatically requests discovery when Cleanup Manager opens when no snapshot is fresh (the shared in-memory snapshot store keeps a 60-second TTL and **Last checked** timestamp); **Refresh caches** always forces discovery, and a successful cache clean publishes a `global-caches-mutated` invalidation before reloading. The backend builds a fixed catalog and retains entries whose paths exist, measuring sizes without following links.
 
 | Cache | Discovery | Cleanup |
 | --- | --- | --- |
@@ -244,6 +244,6 @@ Command safety:
 - Sizes are logical file lengths, not allocated disk cluster sizes, and hard links are counted per directory entry.
 - Link targets are never followed or measured; an artifact directory containing links excludes those links from its reported size.
 - Artifact matching is name- and marker-based, not content-based; custom build outputs with unusual names are not detected unless explicitly named in a detector.
-- Global caches are measured on open/refresh, not monitored continuously. The 60-second frontend snapshot can be stale after tool cache changes until refreshed. Yarn, Poetry, Cargo, Gradle, and RubyGems require manual cleanup.
+- Global caches are measured on open/refresh, not monitored continuously. The 60-second frontend snapshot can be stale after tool cache changes until refreshed or invalidated. Yarn, Poetry, Cargo, Gradle, and RubyGems require manual cleanup.
 - The cap of 100 issues means large numbers of unreadable directories are counted in `errors` but not all listed in `issues`.
 - Preview is advisory: files and directories can change between preview and actual deletion, so cleanup revalidates every candidate again at deletion time.

@@ -64,39 +64,3 @@ export function listenCleanupProgress(
     handler(event.payload),
   );
 }
-
-const repositoryCache = new Map<string, StorageScanResult>();
-const repositoryRequests = new Map<string, Promise<StorageScanResult>>();
-
-export function analyzeRepositoryCached(
-  root: string,
-  force = false,
-): Promise<StorageScanResult> {
-  if (!force) {
-    const cached = repositoryCache.get(root);
-    if (cached) return Promise.resolve(cached);
-    const pending = repositoryRequests.get(root);
-    if (pending) return pending;
-  }
-  const request = analyzeRepositoryStorage(root)
-    .then((result) => {
-      repositoryCache.set(root, result);
-      return result;
-    })
-    .catch((error: unknown) => {
-      repositoryCache.delete(root);
-      throw error;
-    })
-    .finally(() => {
-      if (repositoryRequests.get(root) === request) {
-        repositoryRequests.delete(root);
-      }
-    });
-  repositoryRequests.set(root, request);
-  return request;
-}
-
-export function invalidateRepositoryStorage(): void {
-  repositoryCache.clear();
-  repositoryRequests.clear();
-}

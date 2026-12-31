@@ -11,6 +11,7 @@ import {
   getDefaultIgnoredDirs,
   initGit,
 } from "@/features/git-explorer/services/api";
+import { hasMatchingScan } from "@/features/git-explorer/services/scan-store";
 import type {
   DirectoryNode,
   HistoryEntry,
@@ -19,6 +20,7 @@ import type {
 import { pickDirectory } from "@/shared/api/system";
 import { SlideOver } from "@/shared/components/SlideOver";
 import { useLocalStorageState } from "@/shared/hooks/useLocalStorageState";
+import { publishInvalidation } from "@/shared/lib/invalidation";
 import { errorMessage } from "@/shared/lib/utils";
 
 const MAX_HISTORY_ENTRIES = 8;
@@ -112,10 +114,15 @@ export function GitExplorerPage({
     if (autoScanStarted.current) return;
     autoScanStarted.current = true;
     if (!rootPath) return;
+    const options: ScanOptions = {
+      additionalIgnored: extraIgnored,
+      includeFiles: showFiles,
+    };
+    if (hasMatchingScan(rootPath, options)) return;
     queueMicrotask(() => {
       void runScan(rootPath);
     });
-    // Restore and scan the last root only once, when the feature mounts.
+    // Restore the last root only when no cached scan matches the current options.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -215,6 +222,12 @@ export function GitExplorerPage({
     setInitializing(true);
     try {
       await initGit(initTarget.path);
+      publishInvalidation({
+        type: "workspace-mutated",
+        root: initTarget.path,
+        paths: [initTarget.path],
+        reason: "git-init",
+      });
       toast.success(`Initialized a Git repository in ${initTarget.name}`);
       setInitTarget(null);
       setSelectedPath(initTarget.path);

@@ -1,6 +1,6 @@
 # Architecture
 
-GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git, cleanup, and OS integration; a React frontend renders three feature modules inside an application shell. The implemented features are **Git Explorer**, **Storage Analyzer**, and **Cleanup Manager**. Storage Analyzer and Cleanup Manager share a workspace selection through a feature-level provider, while Git Explorer remains independent.
+GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git, cleanup, and OS integration; a React frontend renders three feature modules inside an application shell. The implemented features are **Git Explorer**, **Storage Analyzer**, and **Cleanup Manager**. Storage Analyzer and Cleanup Manager share a workspace selection through a feature-level provider, while Git Explorer remains independent. Async scan and cache data use a shared in-memory snapshot engine with typed invalidation, described under [Frontend snapshots and invalidation](#frontend-snapshots-and-invalidation).
 
 ## High-level flows
 
@@ -9,19 +9,19 @@ GitTracker is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git
 1. The user picks a root folder (Tauri dialog plugin) or reuses the last scanned root from `localStorage`.
 2. The frontend calls `scan_directory(root, options)`.
 3. The backend runs the scan on a blocking worker thread, emits throttled `scan-progress` events, and returns a serialized `ScanResult`.
-4. The frontend stores the result in the feature's `useScanner` hook, derives filtered/sorted views with pure helpers, and renders the dashboard, tree, and details panel.
-5. Detail actions call backend commands (`open_in_*`, `init_git`, `open_url`). Initializing a repository triggers a rescan.
-6. Selecting a repository calls the public `useRepositoryStorage(path)` hook from Storage Analyzer, which invokes `analyze_repository_storage(root)` through an in-memory cache and displays a compact summary in repository details.
+4. The frontend stores the result in the shared snapshot engine via `useScanner`, derives filtered/sorted views with pure helpers, and renders the dashboard, tree, and details panel. Returning to the Git tab restores the matching cached snapshot instead of rescanning.
+5. Detail actions call backend commands (`open_in_*`, `init_git`, `open_url`). Initializing a repository publishes a `git-init` workspace invalidation and triggers a fresh rescan.
+6. Selecting a repository calls the public `useRepositoryStorage(path)` hook from Storage Analyzer, which runs `analyze_repository_storage(root)` through a keyed snapshot store with in-flight deduplication and displays a compact summary in repository details.
 
 ### Storage Analyzer and Cleanup Manager
 
-1. `App` wraps the shell in `StorageWorkspaceProvider` so selection and scan state survive feature navigation.
+1. `App` wraps the shell in `StorageWorkspaceProvider` so selection and cleanup state survive feature navigation; the scan result itself lives in the shared snapshot engine.
 2. The user picks a workspace root (dialog or `scan_storage`) or opens a repository from Git Explorer. The shell calls `scanRoot(path)` and switches to Storage Analyzer.
 3. The backend runs `scan_storage(root, options)` on a blocking worker, emits throttled `storage-scan-progress` events, and returns a `StorageScanResult` with artifacts sorted by size.
-4. The frontend context stores the result, progress, selection, cleanup history, cleanup progress, and last cleanup. Selection is derived from artifact paths and filtered through the current result.
+4. The frontend context derives the scan result/progress from the shared snapshot store while owning root, exclusions, selection, cleanup history, cleanup progress, and last cleanup. Selection is derived from artifact paths and filtered through the current result.
 5. Cleanup Manager reviews the selection and can call `preview_cleanup(root, paths)` for a dry run. The backend revalidates every candidate with the same safety checks, reports `wouldRemove` / skipped items, and touches nothing.
-6. Actual cleanup calls `cleanup_artifacts(root, paths)`. The backend revalidates every candidate through Storage Analyzer's public `revalidate_candidate` bridge, deletes accepted paths, emits `cleanup-progress`, and returns a per-item report. The frontend invalidates the repository storage cache, rescans, and keeps only failed paths selected.
-7. Global caches are discovered automatically when Cleanup Manager opens (with a 60-second module snapshot and timestamp) or via `get_global_caches`, then cleaned with `clean_global_cache(id)` using only hardcoded allowlisted commands.
+6. Actual cleanup calls `cleanup_artifacts(root, paths)`. The backend revalidates every candidate through Storage Analyzer's public `revalidate_candidate` bridge, deletes accepted paths, emits `cleanup-progress`, and returns a per-item report. The frontend publishes a `cleanup` workspace invalidation (marking overlapping storage/Git scans stale and discarding affected repository storage snapshots), rescans, and keeps only failed paths selected.
+7. Global caches are discovered automatically when Cleanup Manager opens through the shared snapshot store (60-second TTL and timestamp) or explicitly via `get_global_caches`, then cleaned with `clean_global_cache(id)` using only hardcoded allowlisted commands. A successful clean publishes a `global-caches-mutated` invalidation before forcing a reload.
 
 ## Backend (`src-tauri/src`)
 
@@ -138,30 +138,35 @@ shared/
     ui/                      shadcn-style primitives
   hooks/
     useLocalStorageState.ts  JSON-persisted state hook
+    useSnapshot.ts           useSnapshot / useSelectedSnapshot for shared stores
     useTheme.ts              theme persistence and DOM class toggling
   lib/
     clipboard.ts             clipboard write with fallback
     format.ts                bytes, date/time, path formatting
+    invalidation.ts          typed invalidation bus and path-overlap matching
+    snapshot-store.ts        generic keyed in-memory snapshot store and key selection
     utils.ts                 cn helper and errorMessage
 features/
   git-explorer/
     index.ts                 public interface (GitExplorerPage + props)
     GitExplorerPage.tsx      feature composition + feature state orchestration
     components/              Dashboard, TreePanel, DetailsPanel, Sidebar, dialogs, badges
-    hooks/useScanner.ts      Git scan lifecycle, progress subscription, cancel
+    hooks/useScanner.ts      subscribes to the keyed Git scan snapshot store
     services/api.ts          Git Explorer Tauri wrappers + scan-progress listener
+    services/scan-store.ts   Git scan snapshot keys, progress, cancel, invalidation
     lib/                     tree filters/counts/sorting, kinds metadata, remote URL parsing
     types.ts                 Git Explorer data/contract types
   storage-analyzer/
     index.ts                 full public interface: page + lightweight public exports
     public.ts                lightweight public API: provider, workspace/repository hooks, SAFETY_META, types
     StorageAnalyzerPage.tsx  analyzer layout, dashboard, explorer, details, scanning states
-    StorageWorkspaceContext.tsx  provider: scan state, selection, exclusions, cleanup lifecycle
+    StorageWorkspaceContext.tsx  provider: selection, exclusions, cleanup lifecycle, scanner subscription
     storage-context.ts       context object, value type, useStorageWorkspace hook
-    hooks/useStorageScanner.ts   storage scan lifecycle and progress
-    hooks/useRepositoryStorage.ts cached repository artifact analysis
+    hooks/useStorageScanner.ts   subscribes to the keyed storage scan snapshot store
+    hooks/useRepositoryStorage.ts subscribes to keyed repository storage snapshots
     components/              ArtifactExplorer, ArtifactDetails, StorageSidebar
-    services/api.ts          storage/cleanup/global-cache wrappers + cache + event listeners
+    services/api.ts          storage/cleanup/global-cache wrappers + event listeners
+    services/snapshots.ts    storage scan, repository, global-cache stores + invalidation
     lib/storage.ts           labels, safety metadata, selectability, artifact tree builder
     types.ts                 artifact, scan, cleanup, global cache types
   cleanup-manager/
@@ -174,19 +179,43 @@ features/
 
 - **Application shell (`app/`):** owns theme, `StorageWorkspaceProvider`, `TooltipProvider`, `AppHeader`, global `Toaster`, feature navigation (`gittracker.feature`), mobile sidebar flag, and navigation callbacks. It renders one feature page at a time and passes explicit props (`onOpenStorage`, `onOpenCleanup`, `onNavigateAnalyzer`). Git Explorer is eagerly loaded; Storage Analyzer and Cleanup Manager are `React.lazy` chunks behind a `Suspense` fallback. Features do not import each other's internals.
 - **Git Explorer:** imports only the lightweight public Storage Analyzer API (`useRepositoryStorage`, `SAFETY_META`) for its repository details summary. It accepts `onOpenStorage` from the shell and does not own storage state.
-- **Storage Analyzer:** owns workspace scanning, selection state, exclusions, and cleanup execution via `StorageWorkspaceProvider`. `@/features/storage-analyzer` (`index.ts`) exposes the page plus all public exports; `@/features/storage-analyzer/public.ts` exposes the non-UI API used by the shell and Git Explorer so importing the provider/hook does not pull the analyzer page into the main chunk. Context/hook live in `storage-context.ts` so the provider component file only exports a component (Fast Refresh compatible).
-- **Cleanup Manager:** lazy-loaded page that uses the public workspace hook value for selection/results and renders dedicated dry-run preview, cleanup, and global-cache workflows. It keeps only dialog/progress/preview/cache UI state locally.
-- **Shared frontend infrastructure (`shared/`):** reusable UI primitives, `SlideOver`, general hooks, formatting/clipboard utilities, and system APIs.
-- **Backend communication (`services/api.ts`, `shared/api/system.ts`):** the only place invoking Tauri commands; typed wrappers mirror Rust models.
+- **Storage Analyzer:** owns workspace selection state, exclusions, and cleanup execution via `StorageWorkspaceProvider`; scanning is delegated to its shared snapshot store. `@/features/storage-analyzer` (`index.ts`) exposes the page plus all public exports; `@/features/storage-analyzer/public.ts` exposes the non-UI API used by the shell and Git Explorer so importing the provider/hook does not pull the analyzer page into the main chunk. Context/hook live in `storage-context.ts` so the provider component file only exports a component (Fast Refresh compatible).
+- **Cleanup Manager:** lazy-loaded page that uses the public workspace hook value for selection/results and renders dedicated dry-run preview, cleanup, and global-cache workflows. It keeps only dialog/progress/preview/cache UI state locally; cache data comes from the shared snapshot store.
+- **Shared frontend infrastructure (`shared/`):** reusable UI primitives, `SlideOver`, general hooks, formatting/clipboard/system utilities, the generic snapshot store/hooks, and the invalidation bus.
+- **Backend communication (`services/api.ts`, `shared/api/system.ts`):** the only place invoking Tauri commands; typed wrappers mirror Rust models. Feature-specific snapshot modules wrap these calls with caching and invalidation; they do not add new IPC.
 
 ### Feature state
 
 - **Git Explorer:** persisted `rootPath`, `history`, `extraIgnored`, `showFiles` (`gittracker.root`, `gittracker.history`, `gittracker.extraIgnored`, `gittracker.showFiles`); session `filter`, `search`, `sort`, `expandedState`, `selectedPath`, slide-over, and init-dialog state. Auto-loads the last root once with a StrictMode-safe guard.
-- **Storage workspace:** persisted `rootPath`, extra exclusions, cleanup history, and explorer view (`gittracker.storage.*`); session scan result/progress, selected paths, cleaning flag, cleanup progress, and last cleanup. `ensureLoaded` auto-scans a remembered root once per root. New root scans clear selection and last cleanup; cleanup rescans preserve only failed paths.
-- **Repository storage cache:** module-level `Map<repositoryPath, StorageScanResult>` plus in-flight request deduplication in `services/api.ts`, invalidated after workspace cleanup.
-- **Global cache snapshot:** module-level `{ caches, loadedAt }` in Cleanup Manager with a 60-second freshness window; auto-loaded on mount when stale and always refreshable manually. The UI displays a **Last checked** timestamp.
+- **Storage workspace:** persisted `rootPath`, extra exclusions, cleanup history, and explorer view (`gittracker.storage.*`); selection, cleaning flag, cleanup progress, and last cleanup live in the root provider. The scan result/progress is read from the shared storage scan snapshot store. `ensureLoaded` auto-scans a remembered root once per root. New root scans clear selection and last cleanup; cleanup rescans preserve only failed paths.
 - **Cleanup preview:** local dialog state in Cleanup Manager calls `preview_cleanup`; previews never alter context selection, cleanup history, or last-cleanup results.
+- **Page-local UI state:** Git Explorer session filter/search/sort/expanded/selection/details and Storage Analyzer session search/filter/sort/details still live in the mounted page components and reset on feature switch. They are intentionally kept out of async data snapshots; persisting them would be a separate view-state concern.
 - **Shell:** active feature, theme, and mobile sidebar drawer flag.
+
+### Frontend snapshots and invalidation
+
+All async scan/cache data uses `SnapshotStore<TData, TProgress>` from `shared/lib/snapshot-store.ts`:
+
+- **Keyed entries:** each cache is a feature-owned store keyed by a request key. Git scans use normalized root + normalized options (`additionalIgnored` sorted/lowercased, `includeFiles`). Storage scans use normalized root + ignored options. Repository storage summaries use the repository path. Global caches use a single `global-caches` key.
+- **Snapshot shape:** `data`, `status` (`idle | loading | ready | error`), `error`, optional `progress`, `updatedAt`, and `stale`.
+- **In-flight behavior:** `load(key, loader, { force })` deduplicates concurrent non-forced loads, keeps previous data visible while refreshing the same key, and uses a per-key generation counter so superseded/invalidated responses cannot overwrite newer state. Explicit user actions (rescan, folder/history selection, refresh button) pass `force: true`.
+- **Freshness:** stores may define `ttlMs`; only global caches use a TTL (60 seconds). A non-forced load serves fresh data without calling the backend. Errors are not served as fresh; a non-forced call retries, while feature mount policies decide whether to auto-load.
+- **Bounded memory:** stores may define `maxEntries`; eviction runs after inserting/updating an entry, skips loading entries and the entry being written, and removes the oldest completed entries first (Git/storage scans: 4; repository storage summaries: 12). Evicted keys notify subscribers and fall back to the empty snapshot.
+- **React consumption:** `useSnapshot(store, key)` wraps `useSyncExternalStore`; `useSelectedSnapshot(store, selection)` first resolves the active key through a small `KeySelection` store and then subscribes to that key. This preserves feature unmount/remount behavior while allowing in-flight scans to continue updating the module store.
+- **Persistence boundary:** snapshots are **in-memory only** and intentionally do not survive an app restart. Large/stale scan results and machine paths are not written to `localStorage`. Existing `gittracker.*` keys remain limited to roots, ignore lists, history, cleanup history, view preference, theme, and feature selection.
+- **Feature ownership:** `git-explorer/services/scan-store.ts` owns the Git scan store; `storage-analyzer/services/snapshots.ts` owns the storage scan, repository storage, and global cache stores. Shared infrastructure provides mechanics only, not feature payload types.
+
+`shared/lib/invalidation.ts` provides a tiny typed event bus for mutations that make cached snapshots untrustworthy:
+
+| Event | Published by | Reactions |
+| --- | --- | --- |
+| `workspace-mutated` with `reason: "cleanup"`, `root`, `paths` | Storage workspace provider after successful `cleanup_artifacts` | Storage scan snapshots overlapping the root/paths are marked stale; overlapping repository storage entries are discarded; overlapping Git scan snapshots are marked stale so the next Git mount rescans. |
+| `workspace-mutated` with `reason: "git-init"`, `root`, `paths` | Git Explorer after successful `init_git` | Overlapping Git scan snapshots are marked stale (the feature immediately starts a fresh scan); storage snapshots are unaffected because artifact classification does not depend on Git state. |
+| `global-caches-mutated` | Cleanup Manager after successful `clean_global_cache` | The global cache snapshot is marked stale before an explicit forced reload. |
+
+Invalidation defaults to **mark stale while retaining data** (`invalidate`); callers that must not show stale data use `{ discard: true }` (repository storage summaries). Overlap uses normalized `/` separators, trailing-slash trimming, and case-insensitive prefix matching; this is an invalidation heuristic only and is not used for cleanup safety decisions. Options changes (ignored folders, show-files) are handled naturally by the request key changing; no separate event is needed.
+
+Git Explorer mount policy: `hasMatchingScan(root, options)` skips the mount auto-scan only when the active key matches and the snapshot exists and is not stale. Explicit **Rescan**, folder/history selection, and Git initialization always force a fresh scan; a cleanup- or init-invalidation makes the next mount rescan. Global caches auto-load on mount unless the snapshot is fresh under the 60-second TTL; **Refresh caches** forces a reload. Repository storage snapshots load on selection (deduplicated) and are discarded for affected paths on cleanup.
 
 ### Styling
 
@@ -198,6 +227,9 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 - **Project-context marker accumulation** for storage detection keeps scans fast and avoids false positives on generic folder names without reading every manifest at each node. Markers now cover Bazel, CMake/Conan, Terraform, Dart/Flutter, and SwiftPM in addition to the original ecosystems.
 - **Pluggable detector registry** (`Detector` trait + static slice) keeps each ecosystem's rules isolated while sharing traversal, measurement, and progress.
 - **Lazy feature chunks:** Storage Analyzer and Cleanup Manager are loaded with `React.lazy`; a lightweight `storage-analyzer/public.ts` entry prevents the main chunk from eagerly including the analyzer page through shared provider/hook imports.
+- **Shared snapshot engine, feature-owned stores:** async data caches share keyed storage, TTL/dedupe/staleness mechanics, and React subscriptions in `shared/`, while each feature owns its request keys, loaders, progress listeners, and invalidation policy. This keeps scan results alive across feature unmounts without a monolithic application store or a unified backend traversal.
+- **Typed invalidation instead of cross-feature imports:** features publish path-scoped workspace mutation events (`cleanup`, `git-init`) or global cache mutation events; consuming feature stores react locally. This avoids circular imports and prevents cleanup and Git init from leaving stale cached data behind.
+- **Snapshots are memory-only:** scan/cache snapshots are never written to `localStorage`; only small user preferences and history are persisted.
 - **Dry-run parity:** preview cleanup reuses the exact cleanup service with a `dry_run` flag, so validation and overlap rules cannot drift from actual deletion behavior.
 - **Independent scan cancellation tokens** let Git Explorer and Storage Analyzer run concurrently without cancelling each other, while still enforcing one active scan per feature.
 - **Single source of truth for cleanup classification:** cleanup manager reuses the analyzer's detector registry through a public bridge rather than duplicating artifact rules.
@@ -213,6 +245,9 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 - Git Explorer and Storage Analyzer each implement their own traversal loops because their traversal policies differ (Git stops at ignored directories and skips bare repo contents; Storage measures artifact subtrees and does not follow links). A shared low-level walker could reduce duplication later.
 - No Recycle Bin/quarantine integration; deletion is permanent. See [TODO.md](../TODO.md).
 - Global cache detection covers common tools only and relies on installed CLI paths or standard environment locations; Yarn, Poetry, Cargo, Gradle, and RubyGems remain manual cleanup.
-- Global cache sizes are measured on demand and cached for 60 seconds in the frontend; they can become stale until refreshed.
+- Global cache sizes are measured on demand and cached for 60 seconds in the shared snapshot store; they can become stale until refreshed or invalidated.
+- Scan snapshots are not persisted across app restarts; restarting rescans as before. Persisting snapshots to disk would require schema versioning and filesystem-change validation and is intentionally out of scope.
+- Page-local view state (filters, sort, expanded rows, selection, open details) still resets when switching tabs; only async scan/cache data uses the snapshot engine.
+- Invalidation is conservative and path-overlap based; it does not detect external filesystem changes made outside GitTracker. A path-keyed workspace metadata registry for cross-feature enrichment is possible later but not implemented.
 - Manual command registration in `lib.rs` is deliberate for clarity; new modules add one line per command there.
-- No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`) is optional future work.
+- No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`, `snapshot-store.ts`, `invalidation.ts`) is optional future work.

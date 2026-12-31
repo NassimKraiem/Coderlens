@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react";
-import { analyzeRepositoryCached } from "@/features/storage-analyzer/services/api";
+import { useEffect } from "react";
+import {
+  loadRepositoryStorage,
+  repositoryStorageStore,
+} from "@/features/storage-analyzer/services/snapshots";
 import type { StorageScanResult } from "@/features/storage-analyzer/types";
-import { errorMessage } from "@/shared/lib/utils";
-
-interface RepositoryStorageState {
-  path: string | null;
-  result: StorageScanResult | null;
-  error: string | null;
-  loading: boolean;
-}
+import { useSnapshot } from "@/shared/hooks/useSnapshot";
 
 export interface RepositoryStorage {
   result: StorageScanResult | null;
@@ -20,42 +16,22 @@ export function useRepositoryStorage(
   path: string | null | undefined,
 ): RepositoryStorage {
   const target = path ?? null;
-  const [state, setState] = useState<RepositoryStorageState>({
-    path: null,
-    result: null,
-    error: null,
-    loading: false,
-  });
+  const snapshot = useSnapshot(repositoryStorageStore, target);
 
   useEffect(() => {
     if (!target) return;
-    let active = true;
-    analyzeRepositoryCached(target)
-      .then((result) => {
-        if (!active) return;
-        setState({ path: target, result, error: null, loading: false });
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setState({
-          path: target,
-          result: null,
-          error: errorMessage(err),
-          loading: false,
-        });
-      });
-    return () => {
-      active = false;
-    };
+    void loadRepositoryStorage(target);
   }, [target]);
 
   if (!target) return { result: null, loading: false, error: null };
-  if (state.path !== target) {
-    return { result: null, loading: true, error: null };
-  }
+  const waiting =
+    snapshot.status === "idle" &&
+    snapshot.data === null &&
+    snapshot.error === null;
+
   return {
-    result: state.result,
-    loading: state.loading,
-    error: state.error,
+    result: snapshot.data,
+    loading: snapshot.status === "loading" || waiting,
+    error: snapshot.error,
   };
 }

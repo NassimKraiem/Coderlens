@@ -11,9 +11,9 @@ import { useStorageScanner } from "@/features/storage-analyzer/hooks/useStorageS
 import { isSelectable } from "@/features/storage-analyzer/lib/storage";
 import {
   cleanupArtifacts,
-  invalidateRepositoryStorage,
   listenCleanupProgress,
 } from "@/features/storage-analyzer/services/api";
+import { publishInvalidation } from "@/shared/lib/invalidation";
 import {
   StorageWorkspaceContext,
   type StorageWorkspaceContextValue,
@@ -173,7 +173,12 @@ export function StorageWorkspaceProvider({ children }: { children: ReactNode }) 
     });
     try {
       const cleanupResult = await cleanupArtifacts(root, paths);
-      invalidateRepositoryStorage();
+      publishInvalidation({
+        type: "workspace-mutated",
+        root,
+        paths,
+        reason: "cleanup",
+      });
       setLastCleanup(cleanupResult);
       const failedPaths = new Set(
         cleanupResult.items

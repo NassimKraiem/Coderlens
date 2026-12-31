@@ -26,7 +26,8 @@ Core Git Explorer, Storage Analyzer, and Cleanup Manager functionality is implem
 
 ## Frontend and quality
 
-- [ ] Add Vitest coverage for pure frontend helpers (`git-explorer/lib/tree.ts`, `git-remote.ts`, `storage-analyzer/lib/storage.ts`, `shared/lib/format.ts`).
+- [x] Standardize in-memory snapshot persistence and invalidation via a shared keyed snapshot store (`shared/lib/snapshot-store.ts`, `shared/hooks/useSnapshot.ts`) and typed invalidation bus (`shared/lib/invalidation.ts`); migrate Git scans, storage scans, repository storage summaries, and global caches.
+- [ ] Add Vitest coverage for pure frontend helpers (`git-explorer/lib/tree.ts`, `git-remote.ts`, `storage-analyzer/lib/storage.ts`, `shared/lib/format.ts`, `shared/lib/snapshot-store.ts`, `shared/lib/invalidation.ts`).
 - [x] Address the production Vite chunk-size warning by lazy-loading the Storage Analyzer and Cleanup Manager pages and splitting the lightweight storage public API. The main chunk is now under the 500 kB warning threshold.
 - [x] Fix the remaining ESLint `react-refresh/only-export-components` warnings by moving `buttonVariants` and `badgeVariants` into separate variant modules.
 - [ ] Add end-to-end smoke automation that launches the built desktop binary and exercises both feature pages.

@@ -19,9 +19,13 @@ import {
 } from "@/features/storage-analyzer/lib/storage";
 import {
   cleanGlobalCache,
-  getGlobalCaches,
   previewCleanup,
 } from "@/features/storage-analyzer/services/api";
+import {
+  GLOBAL_CACHES_KEY,
+  globalCachesStore,
+  loadGlobalCaches,
+} from "@/features/storage-analyzer/services/snapshots";
 import { useStorageWorkspace } from "@/features/storage-analyzer/storage-context";
 import type {
   Artifact,
@@ -39,12 +43,14 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { Switch } from "@/shared/components/ui/switch";
+import { useSnapshot } from "@/shared/hooks/useSnapshot";
 import {
   baseName,
   formatBytes,
   formatDateTime,
   relativePath,
 } from "@/shared/lib/format";
+import { publishInvalidation } from "@/shared/lib/invalidation";
 import { cn, errorMessage } from "@/shared/lib/utils";
 
 export interface CleanupManagerPageProps {
@@ -847,48 +853,19 @@ function ResultItemRow({ item }: { item: CleanupItem }) {
   );
 }
 
-const GLOBAL_CACHE_SNAPSHOT_TTL_MS = 60_000;
-
-let globalCacheSnapshot: {
-  caches: GlobalCache[];
-  loadedAt: number;
-} | null = null;
-
 function GlobalCachesSection() {
-  const [caches, setCaches] = useState<GlobalCache[] | null>(
-    () => globalCacheSnapshot?.caches ?? null,
-  );
-  const [loadedAt, setLoadedAt] = useState<number | null>(
-    () => globalCacheSnapshot?.loadedAt ?? null,
-  );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const snapshot = useSnapshot(globalCachesStore, GLOBAL_CACHES_KEY);
+  const caches = snapshot.data;
+  const loadedAt = snapshot.updatedAt;
+  const loading = snapshot.status === "loading";
+  const error = snapshot.error;
   const [target, setTarget] = useState<GlobalCache | null>(null);
   const [clearingId, setClearingId] = useState<string | null>(null);
 
-  const loadCaches = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const next = await getGlobalCaches();
-      const now = Date.now();
-      globalCacheSnapshot = { caches: next, loadedAt: now };
-      setCaches(next);
-      setLoadedAt(now);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    const snapshotAge = globalCacheSnapshot
-      ? Date.now() - globalCacheSnapshot.loadedAt
-      : Number.POSITIVE_INFINITY;
-    if (snapshotAge < GLOBAL_CACHE_SNAPSHOT_TTL_MS) return;
-    queueMicrotask(() => void loadCaches());
-  }, [loadCaches]);
+    if (globalCachesStore.isFresh(GLOBAL_CACHES_KEY)) return;
+    queueMicrotask(() => void loadGlobalCaches());
+  }, []);
 
   const confirmClean = useCallback(async () => {
     if (!target) return;
@@ -900,13 +877,14 @@ function GlobalCachesSection() {
         description: `${current.name} · ${current.path}`,
       });
       setTarget(null);
-      await loadCaches();
+      publishInvalidation({ type: "global-caches-mutated" });
+      await loadGlobalCaches(true);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
       setClearingId(null);
     }
-  }, [loadCaches, target]);
+  }, [target]);
 
   return (
     <section className="rounded-xl border bg-card">
@@ -927,7 +905,7 @@ function GlobalCachesSection() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void loadCaches()}
+          onClick={() => void loadGlobalCaches(true)}
           disabled={loading}
         >
           {loading ? (
@@ -953,7 +931,11 @@ function GlobalCachesSection() {
             <p className="font-medium">Global cache discovery failed</p>
             <p className="mt-0.5 break-words">{error}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void loadCaches()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadGlobalCaches(true)}
+          >
             Try again
           </Button>
         </div>

@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { useCallback } from "react";
 import {
-  cancelStorageScan,
-  listenStorageProgress,
-  scanStorage,
-} from "@/features/storage-analyzer/services/api";
+  cancelCurrentStorageScan,
+  getStorageScanSelection,
+  startStorageScan,
+  storageScanStore,
+} from "@/features/storage-analyzer/services/snapshots";
 import type {
   StorageProgress,
   StorageScanOptions,
   StorageScanResult,
 } from "@/features/storage-analyzer/types";
-import { errorMessage } from "@/shared/lib/utils";
+import { useSelectedSnapshot } from "@/shared/hooks/useSnapshot";
+import type { SnapshotStatus } from "@/shared/lib/snapshot-store";
 
-export type StorageScanStatus = "idle" | "scanning" | "error";
+export type StorageScanStatus = SnapshotStatus;
 
 export interface StorageScanner {
   result: StorageScanResult | null;
@@ -28,72 +29,24 @@ export interface StorageScanner {
 }
 
 export function useStorageScanner(): StorageScanner {
-  const [result, setResult] = useState<StorageScanResult | null>(null);
-  const [status, setStatus] = useState<StorageScanStatus>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<StorageProgress | null>(null);
-  const requestId = useRef(0);
-
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: UnlistenFn | undefined;
-    listenStorageProgress((update) => setProgress(update))
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {
-        // Progress events are optional; the scan still resolves normally.
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
-
-  const scan = useCallback(
-    async (
-      root: string,
-      options: StorageScanOptions,
-    ): Promise<StorageScanResult | null> => {
-      const id = ++requestId.current;
-      setStatus("scanning");
-      setError(null);
-      setResult((current) => (current && current.root === root ? current : null));
-      setProgress({
-        scanned: 0,
-        artifacts: 0,
-        bytes: 0,
-        currentPath: root,
-      });
-      try {
-        const next = await scanStorage(root, options);
-        if (requestId.current !== id) return null;
-        setResult(next);
-        setStatus("idle");
-        setProgress(null);
-        return next;
-      } catch (err) {
-        if (requestId.current !== id) return null;
-        setError(errorMessage(err));
-        setStatus("error");
-        setProgress(null);
-        return null;
-      }
-    },
-    [],
+  const snapshot = useSelectedSnapshot(
+    storageScanStore,
+    getStorageScanSelection(),
   );
 
-  const cancel = useCallback(() => {
-    void cancelStorageScan().catch(() => {});
-  }, []);
+  const scan = useCallback(
+    (root: string, options: StorageScanOptions) =>
+      startStorageScan(root, options),
+    [],
+  );
+  const cancel = useCallback(() => cancelCurrentStorageScan(), []);
 
   return {
-    result,
-    status,
-    error,
-    progress,
-    scanning: status === "scanning",
+    result: snapshot.data,
+    status: snapshot.status,
+    error: snapshot.error,
+    progress: snapshot.progress,
+    scanning: snapshot.status === "loading",
     scan,
     cancel,
   };

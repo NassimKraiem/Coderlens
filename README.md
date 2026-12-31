@@ -168,4 +168,5 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flo
 
 - Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, URL validation, storage detection across ecosystems, artifact measurement, cancellation, global cache allowlisting, cleanup safety, and dry-run previews (`cargo test --lib`, 43 tests).
 - Frontend checks: `npm run typecheck`, `npm run lint`, `npm run build`. Storage Analyzer and Cleanup Manager are lazy-loaded feature chunks.
+- Frontend scan/cache snapshots are in-memory and shared across tab switches; cleanup, Git init, and global cache cleanup publish invalidation events so stale data is refreshed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend-snapshots-and-invalidation) for the snapshot and invalidation model.
 - The debug desktop binary can be launched as a smoke check after a full build.
