@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   File,
+  FolderGit2,
   FolderOpen,
   FolderSearch,
   Loader2,
@@ -26,6 +27,7 @@ import {
 import { relativePath } from "@/lib/format";
 import {
   computeCounts,
+  countDescendantRepositories,
   FILTER_OPTIONS,
   filterDirectories,
   sortDirectories,
@@ -102,6 +104,11 @@ export function TreePanel({
         ? sortDirectories(filterDirectories(result.tree, filter, search), sort)
         : [],
     [result, filter, search, sort],
+  );
+  const descendantRepos = useMemo(
+    () =>
+      result ? countDescendantRepositories(result.tree) : new Map<string, number>(),
+    [result],
   );
 
   const isFlat = filter !== "all" || search.trim() !== "";
@@ -219,6 +226,7 @@ export function TreePanel({
                     key={node.path}
                     node={node}
                     root={result.root}
+                    descendantRepos={descendantRepos.get(node.path) ?? 0}
                     selected={selectedPath === node.path}
                     onSelect={onSelect}
                   />
@@ -234,6 +242,7 @@ export function TreePanel({
               expanded={expanded}
               selectedPath={selectedPath}
               sort={sort}
+              descendantRepos={descendantRepos}
               onToggleExpand={onToggleExpand}
               onSelect={onSelect}
             />
@@ -244,12 +253,28 @@ export function TreePanel({
   );
 }
 
+function DescendantReposBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = `${count} ${count === 1 ? "repository" : "repositories"} in subfolders`;
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border bg-muted/50 px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground"
+    >
+      <FolderGit2 className="size-3" aria-hidden="true" />
+      <span className="tabular-nums">{count.toLocaleString()}</span>
+    </span>
+  );
+}
+
 interface TreeNodeItemProps {
   node: DirectoryNode;
   depth: number;
   expanded: Set<string>;
   selectedPath: string | null;
   sort: SortId;
+  descendantRepos: Map<string, number>;
   onToggleExpand: (path: string) => void;
   onSelect: (path: string) => void;
 }
@@ -260,6 +285,7 @@ function TreeNodeItem({
   expanded,
   selectedPath,
   sort,
+  descendantRepos,
   onToggleExpand,
   onSelect,
 }: TreeNodeItemProps) {
@@ -332,6 +358,7 @@ function TreeNodeItem({
         >
           {node.name}
         </span>
+        <DescendantReposBadge count={descendantRepos.get(node.path) ?? 0} />
         <TraitBadges node={node} className="hidden sm:inline-flex" />
         <KindBadge kind={node.kind} nested={node.nested} />
       </div>
@@ -347,6 +374,7 @@ function TreeNodeItem({
                 expanded={expanded}
                 selectedPath={selectedPath}
                 sort={sort}
+                descendantRepos={descendantRepos}
                 onToggleExpand={onToggleExpand}
                 onSelect={onSelect}
               />
@@ -404,11 +432,18 @@ function FileRow({ file, depth, selected, onSelect }: FileRowProps) {
 interface FlatRowProps {
   node: DirectoryNode;
   root: string;
+  descendantRepos: number;
   selected: boolean;
   onSelect: (path: string) => void;
 }
 
-function FlatRow({ node, root, selected, onSelect }: FlatRowProps) {
+function FlatRow({
+  node,
+  root,
+  descendantRepos,
+  selected,
+  onSelect,
+}: FlatRowProps) {
   const relative = relativePath(root, node.path) || ".";
   return (
     <li>
@@ -438,6 +473,7 @@ function FlatRow({ node, root, selected, onSelect }: FlatRowProps) {
             {relative}
           </span>
         </span>
+        <DescendantReposBadge count={descendantRepos} />
         <TraitBadges node={node} className="hidden md:inline-flex" />
         <KindBadge kind={node.kind} nested={node.nested} />
       </button>

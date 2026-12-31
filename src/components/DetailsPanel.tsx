@@ -26,6 +26,7 @@ import {
 import { copyText } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/format";
 import { remoteWebLink } from "@/lib/git-remote";
+import { countDescendantRepositories } from "@/lib/tree";
 import {
   openInExplorer,
   openInVscode,
@@ -248,6 +249,9 @@ function DirectoryDetails({ node, onRequestInit }: DirectoryDetailsProps) {
   const canInit =
     node.kind === "notRepository" || node.kind === "insideRepository";
   const isError = node.kind === "error";
+  const descendantRepos = isError
+    ? 0
+    : (countDescendantRepositories(node).get(node.path) ?? 0);
 
   const description =
     node.kind === "notRepository"
@@ -284,6 +288,23 @@ function DirectoryDetails({ node, onRequestInit }: DirectoryDetailsProps) {
           {description}
         </span>
       </div>
+
+      {descendantRepos > 0 && (
+        <div className="flex items-center gap-2 rounded-lg border bg-card p-3 text-xs">
+          <FolderGit2
+            className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+            aria-hidden="true"
+          />
+          <span>
+            Contains{" "}
+            <span className="font-semibold tabular-nums">
+              {descendantRepos.toLocaleString()}
+            </span>{" "}
+            {descendantRepos === 1 ? "repository" : "repositories"} in
+            subfolders.
+          </span>
+        </div>
+      )}
 
       <PathBlock path={node.path} />
       <ActionGrid path={node.path} isDir />

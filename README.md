@@ -8,6 +8,7 @@ GitTracker is a Tauri v2 desktop application that scans a directory tree and sho
 - Per-directory classification: repository, nested repository, inside another repository, not a repository, ignored, error.
 - Repository inspection via the system `git` CLI: branch / detached HEAD / unborn branch, dirty working-tree counts, bare repositories, linked worktrees, remotes, and last commit.
 - Expandable tree view with search, sort order, filter chips (repositories, non-Git, nested, dirty, no remote), and an optional flat list view when filtering or searching.
+- Folder rows show a compact repository count badge when repositories exist anywhere in their subfolders, so collapsed/overview folders reveal where repositories live.
 - Dashboard with totals: directories, repositories, nested repositories, non-Git directories, ignored directories, errors, and duration.
 - Details panel (desktop side panel or slide-over) with path copy, open in Explorer / VS Code / Terminal, remote links for GitHub and GitLab, and "Initialize Git repository…" for non-repository directories.
 - Configurable ignore list: built-in defaults plus user-added folder names, applied case-insensitively.

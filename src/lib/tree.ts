@@ -42,6 +42,24 @@ export function walkDirectories(
   }
 }
 
+export function countDescendantRepositories(
+  root: DirectoryNode,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const visit = (node: DirectoryNode): number => {
+    let total = 0;
+    for (const child of node.children) {
+      if (child.type !== "directory") continue;
+      const below = visit(child);
+      total += below + (child.kind === "repository" ? 1 : 0);
+    }
+    counts.set(node.path, total);
+    return total;
+  };
+  visit(root);
+  return counts;
+}
+
 export function findEntry(
   root: DirectoryNode,
   path: string,

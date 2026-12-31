@@ -89,6 +89,7 @@ Emitted from the scanner during traversal, throttled to at most one event per 80
 - **Tree view** is used when the filter is "all" and search is empty; otherwise a **flat directory list** shows matching directories (including ignored/error nodes if they match the search text).
 - Files appear only when the scan option `includeFiles` is enabled; files are always shown at the end of their directory's children and are sorted by name without mixing before directories.
 - Filter chips: all, repositories, non-Git, nested, dirty, no remote.
+- Tree and flat rows show a descendant repository count badge (computed from the scan tree by `countDescendantRepositories`) when a folder has repositories in its subfolders; directory details repeat the count as text.
 - Selection is tracked by path and resolved against the current tree; the details panel never shows a stale entry from a previous scan.
 
 ### Styling
