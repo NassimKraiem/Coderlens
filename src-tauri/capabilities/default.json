@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capabilities for the GitTracker main window",
+  "description": "Capabilities for the Coderlens main window",
   "windows": ["main"],
   "permissions": ["core:default", "dialog:allow-open"]
 }

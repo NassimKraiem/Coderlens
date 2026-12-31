@@ -1,6 +1,6 @@
-# GitTracker
+# Coderlens
 
-GitTracker is a Tauri v2 desktop application for exploring source workspaces. It scans a directory tree to show where Git repositories live, analyzes development artifacts and large regenerable folders, and provides a guarded cleanup workflow for reclaiming disk space.
+Coderlens is a Tauri v2 desktop application for exploring source workspaces. It scans a directory tree to show where Git repositories live, analyzes development artifacts and large regenerable folders, and provides a guarded cleanup workflow for reclaiming disk space.
 
 ## Features
 
@@ -35,7 +35,7 @@ GitTracker is a Tauri v2 desktop application for exploring source workspaces. It
 - Backend revalidation of every candidate against the same detector registry and filesystem safety checks immediately before deletion.
 - Rejects the scanned root, paths outside the root, `.git` metadata, symlink/junction components, non-artifacts, `doNotRecommend` items, duplicates, and nested/overlapping selections.
 - Progress events and a per-item result report (removed, failed, skipped with reason), plus a locally persisted history of recent cleanups.
-- Global developer cache discovery and cleanup for npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go, NuGet, Cargo, Gradle, Composer, and RubyGems. Caches are checked automatically when Cleanup Manager opens (with a short-lived snapshot and timestamp), and automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by GitTracker.
+- Global developer cache discovery and cleanup for npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go, NuGet, Cargo, Gradle, Composer, and RubyGems. Caches are checked automatically when Cleanup Manager opens (with a short-lived snapshot and timestamp), and automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by Coderlens.
 - Permanent deletion does not use the Recycle Bin; this is stated in the UI and tracked in [TODO.md](TODO.md).
 
 ### Application shell
@@ -123,22 +123,22 @@ cargo build --manifest-path src-tauri\Cargo.toml
 3. Optionally click **Preview cleanup** to dry-run the exact selection and see which paths would be removed or skipped. Nothing is deleted during preview.
 4. Click **Review & clean up…** (or **Continue to delete…** from the preview), read the exact path list, enable the acknowledgement switch, and confirm. Deletion is permanent and bypasses the Recycle Bin.
 5. Review per-item removed / failed / skipped results and the locally stored cleanup history. Failed items stay selected for another attempt.
-6. Global developer caches are checked automatically when the page opens and can be rechecked with **Refresh caches**. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by GitTracker.
+6. Global developer caches are checked automatically when the page opens and can be rechecked with **Refresh caches**. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by Coderlens.
 
 ## Storage keys
 
 Preferences are stored in browser `localStorage` of the app webview:
 
-- `gittracker.feature` – active feature (`"git"`, `"storage"`, or `"cleanup"`)
-- `gittracker.root` – last scanned Git root path
-- `gittracker.history` – up to 8 recent Git scans `{ path, scannedAt, repositories }`
-- `gittracker.extraIgnored` – user-defined ignored folder names for Git scans
-- `gittracker.showFiles` – whether Git scans include files
-- `gittracker.theme` – `"light"` or `"dark"`
-- `gittracker.storage.root` – last scanned storage workspace path
-- `gittracker.storage.extraIgnored` – additional folder names skipped by storage scans
-- `gittracker.storage.cleanupHistory` – up to 10 recent cleanup summaries
-- `gittracker.storage.view` – storage explorer view (`"list"` or `"tree"`)
+- `coderlens.feature` – active feature (`"git"`, `"storage"`, or `"cleanup"`)
+- `coderlens.root` – last scanned Git root path
+- `coderlens.history` – up to 8 recent Git scans `{ path, scannedAt, repositories }`
+- `coderlens.extraIgnored` – user-defined ignored folder names for Git scans
+- `coderlens.showFiles` – whether Git scans include files
+- `coderlens.theme` – `"light"` or `"dark"`
+- `coderlens.storage.root` – last scanned storage workspace path
+- `coderlens.storage.extraIgnored` – additional folder names skipped by storage scans
+- `coderlens.storage.cleanupHistory` – up to 10 recent cleanup summaries
+- `coderlens.storage.view` – storage explorer view (`"list"` or `"tree"`)
 
 ## Project structure
 

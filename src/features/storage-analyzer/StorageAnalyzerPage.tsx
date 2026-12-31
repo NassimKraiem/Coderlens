@@ -73,7 +73,7 @@ export function StorageAnalyzerPage({
   } = useStorageWorkspace();
 
   const [view, setView] = useLocalStorageState<ArtifactView>(
-    "gittracker.storage.view",
+    "coderlens.storage.view",
     "list",
   );
   const [search, setSearch] = useState("");

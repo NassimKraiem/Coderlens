@@ -1,8 +1,8 @@
 {
-  "name": "gittracker",
+  "name": "coderlens",
   "private": true,
   "version": "0.1.0",
-  "description": "Desktop explorer that visualizes the Git repository structure of a directory tree",
+  "description": "Desktop workspace explorer for Git repositories, storage analysis, and safe cleanup",
   "type": "module",
   "scripts": {
     "dev": "vite",

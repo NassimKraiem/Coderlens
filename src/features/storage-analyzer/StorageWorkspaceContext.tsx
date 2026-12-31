@@ -34,16 +34,16 @@ export function StorageWorkspaceProvider({ children }: { children: ReactNode }) 
   const { result, error, progress, scanning, scan, cancel } =
     useStorageScanner();
   const [rootPath, setRootPath] = useLocalStorageState<string | null>(
-    "gittracker.storage.root",
+    "coderlens.storage.root",
     null,
   );
   const [extraIgnored, setExtraIgnored] = useLocalStorageState<string[]>(
-    "gittracker.storage.extraIgnored",
+    "coderlens.storage.extraIgnored",
     [],
   );
   const [cleanupHistory, setCleanupHistory] = useLocalStorageState<
     CleanupHistoryEntry[]
-  >("gittracker.storage.cleanupHistory", []);
+  >("coderlens.storage.cleanupHistory", []);
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [cleaning, setCleaning] = useState(false);
   const [cleanupProgress, setCleanupProgress] =

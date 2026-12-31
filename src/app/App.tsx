@@ -45,7 +45,7 @@ function isFeatureId(value: string): value is FeatureId {
 function AppShell() {
   const { theme, toggleTheme } = useTheme();
   const [storedFeature, setStoredFeature] = useLocalStorageState<FeatureId>(
-    "gittracker.feature",
+    "coderlens.feature",
     "git",
   );
   const activeFeature = isFeatureId(storedFeature) ? storedFeature : "git";

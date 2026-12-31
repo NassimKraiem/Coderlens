@@ -4,7 +4,7 @@ import { useLocalStorageState } from "@/shared/hooks/useLocalStorageState";
 export type Theme = "light" | "dark";
 
 export function useTheme() {
-  const [theme, setTheme] = useLocalStorageState<Theme>("gittracker.theme", () =>
+  const [theme, setTheme] = useLocalStorageState<Theme>("coderlens.theme", () =>
     window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   );
 

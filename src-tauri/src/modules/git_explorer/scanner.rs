@@ -346,7 +346,7 @@ mod tests {
             dir,
             &[
                 "-c",
-                "user.name=GitTracker Test",
+                "user.name=Coderlens Test",
                 "-c",
                 "user.email=test@example.com",
                 "-c",

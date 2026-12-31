@@ -1,6 +1,6 @@
 # Storage detection and cleanup rules
 
-This document describes how GitTracker classifies development artifacts, assigns safety levels, and protects data during cleanup. The implementation lives in `src-tauri/src/modules/storage_analyzer` (models, markers, detectors, scanner, global caches) and `src-tauri/src/modules/cleanup_manager/service.rs`.
+This document describes how Coderlens classifies development artifacts, assigns safety levels, and protects data during cleanup. The implementation lives in `src-tauri/src/modules/storage_analyzer` (models, markers, detectors, scanner, global caches) and `src-tauri/src/modules/cleanup_manager/service.rs`.
 
 ## Scan behavior
 

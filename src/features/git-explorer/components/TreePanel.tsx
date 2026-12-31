@@ -497,7 +497,7 @@ function EmptyState({ onChooseFolder }: { onChooseFolder: () => void }) {
           Explore your Git repositories
         </h2>
         <p className="mt-1.5 text-sm text-balance text-muted-foreground">
-          Pick a folder to scan. GitTracker maps every directory as a Git
+          Pick a folder to scan. Coderlens maps every directory as a Git
           repository, part of a repository, or not version-controlled at all.
         </p>
         <Button className="mt-5" onClick={onChooseFolder}>

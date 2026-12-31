@@ -436,7 +436,7 @@ export function CleanupManagerPage({
               The following {selectedArtifacts.length.toLocaleString()}{" "}
               {selectedArtifacts.length === 1 ? "path" : "paths"} will be
               removed from disk. This bypasses the Recycle Bin and cannot be
-              undone from GitTracker.
+              undone from Coderlens.
             </DialogDescription>
           </DialogHeader>
           <div className="scrollbar-thin max-h-60 space-y-2 overflow-y-auto rounded-lg border bg-muted/30 p-2.5">
@@ -894,7 +894,7 @@ function GlobalCachesSection() {
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             Tool-discovered caches outside this workspace. Cleanup runs only
             official allowlisted commands; manual locations are never deleted by
-            GitTracker.
+            Coderlens.
           </p>
           {loadedAt !== null && (
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -1033,7 +1033,7 @@ function GlobalCachesSection() {
           <DialogHeader>
             <DialogTitle>Clean {target?.name}?</DialogTitle>
             <DialogDescription>
-              GitTracker will run the official cleanup command from the
+              Coderlens will run the official cleanup command from the
               installed tool. Cached packages or build data will be downloaded
               again when needed, which may require network access.
             </DialogDescription>

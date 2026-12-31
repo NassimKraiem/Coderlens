@@ -26,5 +26,5 @@ pub fn run() {
             modules::cleanup_manager::commands::preview_cleanup,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running GitTracker");
+        .expect("error while running Coderlens");
 }

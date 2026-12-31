@@ -42,7 +42,7 @@ export function InitRepoDialog({
             Initialize Git repository?
           </DialogTitle>
           <DialogDescription>
-            GitTracker will run <code className="font-mono">git init</code> in
+            Coderlens will run <code className="font-mono">git init</code> in
             this directory. Existing files are left untouched and nothing is
             committed.
           </DialogDescription>

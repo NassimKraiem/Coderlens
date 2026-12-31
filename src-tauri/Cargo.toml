@@ -1,12 +1,12 @@
 [package]
-name = "gittracker"
+name = "coderlens"
 version = "0.1.0"
-description = "Desktop explorer that visualizes the Git repository structure of a directory tree"
-authors = ["GitTracker contributors"]
+description = "Desktop workspace explorer for Git repositories, storage analysis, and safe cleanup"
+authors = ["Coderlens contributors"]
 edition = "2021"
 
 [lib]
-name = "gittracker_lib"
+name = "coderlens_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

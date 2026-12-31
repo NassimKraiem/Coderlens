@@ -4,6 +4,7 @@ import {
   HardDrive,
   Menu,
   Moon,
+  SearchCode,
   Sun,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
@@ -55,10 +56,10 @@ export function AppHeader({
         )}
         <div className="flex shrink-0 items-center gap-2">
           <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-            <GitBranch className="size-4" aria-hidden="true" />
+            <SearchCode className="size-4" aria-hidden="true" />
           </div>
           <span className="hidden text-sm font-semibold tracking-tight sm:inline">
-            GitTracker
+            Coderlens
           </span>
         </div>
         <nav

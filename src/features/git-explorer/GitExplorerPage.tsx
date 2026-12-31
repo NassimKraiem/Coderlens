@@ -39,19 +39,19 @@ export function GitExplorerPage({
   const { result, error, progress, scanning, scan, cancel } = useScanner();
 
   const [rootPath, setRootPath] = useLocalStorageState<string | null>(
-    "gittracker.root",
+    "coderlens.root",
     null,
   );
   const [history, setHistory] = useLocalStorageState<HistoryEntry[]>(
-    "gittracker.history",
+    "coderlens.history",
     [],
   );
   const [extraIgnored, setExtraIgnored] = useLocalStorageState<string[]>(
-    "gittracker.extraIgnored",
+    "coderlens.extraIgnored",
     [],
   );
   const [showFiles, setShowFiles] = useLocalStorageState<boolean>(
-    "gittracker.showFiles",
+    "coderlens.showFiles",
     false,
   );
   const [defaultIgnored, setDefaultIgnored] = useState<string[]>([]);
@@ -300,7 +300,7 @@ export function GitExplorerPage({
       </aside>
 
       {sidebarOpen && (
-        <SlideOver side="left" title="GitTracker" onClose={onCloseSidebar}>
+        <SlideOver side="left" title="Coderlens" onClose={onCloseSidebar}>
           {sidebar}
         </SlideOver>
       )}

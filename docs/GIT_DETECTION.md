@@ -1,6 +1,6 @@
 # Git repository detection
 
-This document describes how GitTracker decides what each directory is, what metadata it collects, and how edge cases are handled. The implementation lives in `src-tauri/src/modules/git_explorer/git.rs` and `src-tauri/src/modules/git_explorer/scanner.rs`.
+This document describes how Coderlens decides what each directory is, what metadata it collects, and how edge cases are handled. The implementation lives in `src-tauri/src/modules/git_explorer/git.rs` and `src-tauri/src/modules/git_explorer/scanner.rs`.
 
 ## Classification
 

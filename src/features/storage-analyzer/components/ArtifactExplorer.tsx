@@ -234,7 +234,7 @@ export function ArtifactExplorer({
               No development artifacts detected
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              GitTracker looked for known dependency folders, caches and build
+              Coderlens looked for known dependency folders, caches and build
               outputs. This workspace may already be clean, or its ecosystems
               are not covered yet.
             </p>
