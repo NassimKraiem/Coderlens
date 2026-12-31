@@ -13,11 +13,12 @@
     "windows": [
       {
         "title": "Coderlens",
-        "width": 1440,
-        "height": 900,
+        "width": 1280,
+        "height": 800,
         "minWidth": 960,
         "minHeight": 620,
-        "center": true
+        "center": true,
+        "maximized": true
       }
     ],
     "security": {
