@@ -312,13 +312,22 @@ mod tests {
         }
     }
 
-    fn run_git(dir: &Path, args: &[&str]) {
-        let output = Command::new("git")
-            .arg("-C")
+    fn git_command(dir: &Path, args: &[&str]) -> Command {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C")
             .arg(dir)
+            .args(["-c", "commit.gpgsign=false"])
             .args(args)
-            .output()
-            .expect("run git");
+            .env("GIT_AUTHOR_NAME", "Coderlens Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "Coderlens Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        cmd
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        let output = git_command(dir, args).output().expect("run git");
         assert!(
             output.status.success(),
             "git {args:?} failed: {}",
@@ -327,12 +336,7 @@ mod tests {
     }
 
     fn run_git_failing(dir: &Path, args: &[&str]) {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("run git");
+        let output = git_command(dir, args).output().expect("run git");
         assert!(
             !output.status.success(),
             "expected git {args:?} to fail, but it succeeded"
@@ -342,21 +346,7 @@ mod tests {
     fn commit_file(dir: &Path, file: &str, contents: &str, message: &str) {
         fs::write(dir.join(file), contents).expect("write file");
         run_git(dir, &["add", "."]);
-        run_git(
-            dir,
-            &[
-                "-c",
-                "user.name=Coderlens Test",
-                "-c",
-                "user.email=test@example.com",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "-m",
-                message,
-            ],
-        );
+        run_git(dir, &["commit", "-q", "-m", message]);
     }
 
     fn run_scan(root: &Path, options: &ScanOptions) -> ScanResult {
@@ -569,10 +559,7 @@ mod tests {
 
         let detached_node = find(&result.tree, &detached).expect("detached node");
         let detached_repo = detached_node.repo.as_ref().expect("detached repo info");
-        let head_short = Command::new("git")
-            .arg("-C")
-            .arg(&detached)
-            .args(["rev-parse", "--short", "HEAD"])
+        let head_short = git_command(&detached, &["rev-parse", "--short", "HEAD"])
             .output()
             .expect("rev-parse head");
         let head_short = String::from_utf8_lossy(&head_short.stdout)
