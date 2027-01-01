@@ -237,8 +237,21 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 - **Allowlisted tool commands only** for global cache cleanup; manual-only caches display instructions, and no shell command ever contains a discovered or user-supplied path.
 - **Progress throttling and partial results** keep the UI responsive during large scans.
 - **Typed IPC:** Rust models mirror TypeScript feature types with camelCase serialization; thin wrappers isolate `invoke` calls.
-- **`cargo-platform` pinned to 0.3.3** due to the Rust 1.96.1 toolchain in this environment.
+- **Cross-platform OS launch layer:** `shared/system/mod.rs` selects Explorer/PowerShell/cmd VS Code on Windows, Finder/Terminal on macOS, and `xdg-open`/`code`/`gnome-terminal`/`konsole`/`xfce4-terminal` on Linux. Scanners and cleanup safety use platform-neutral `std::fs` checks with `cfg`-guarded tests. Release packaging currently targets Windows and Linux.
+- **`cargo-platform` pinned to 0.3.3** because newer 0.3.5 requires Rust 1.97 while the local toolchain is Rust 1.96.1; CI runs Cargo with `--locked` so the pin is retained.
 - **No frontend test framework:** pure helpers remain small and type-checked; backend logic with parsing/classification/safety complexity has unit tests.
+
+## Build and release pipeline
+
+`.github/workflows/release.yml` is the release entry point. It runs on `v*` tag pushes and on manual `workflow_dispatch`:
+
+| Job | Runner | Output |
+| --- | --- | --- |
+| `build` (Windows) | `windows-latest` | `coderlens.exe`, MSI installer, NSIS setup executable |
+| `build` (Linux) | `ubuntu-22.04` | `.deb` package, `.AppImage` |
+| `release` | `ubuntu-latest` | Downloads both artifact sets and creates one draft GitHub Release |
+
+Both build jobs run the same verification gate: Node 24 with `npm ci`, typecheck, ESLint, `cargo fmt --check`, `cargo clippy --all-targets --locked -D warnings`, and backend tests. On tag builds, an additional check requires the tag (`vX.Y.Z`) to match `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`. The Linux job installs Tauri's WebKitGTK/GTK development prerequisites and sets `APPIMAGE_EXTRACT_AND_RUN=1` for FUSE-free AppImage bundling. Artifacts are uploaded per platform; on tags the `release` job creates a single draft release for manual review. `workflow_dispatch` runs only the build matrix and uploads workflow artifacts. The workflow uses `GITHUB_TOKEN` with job-scoped `contents: write`, and builds are currently unsigned.
 
 ## Remaining architectural limitations
 
@@ -251,3 +264,4 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 - Invalidation is conservative and path-overlap based; it does not detect external filesystem changes made outside Coderlens. A path-keyed workspace metadata registry for cross-feature enrichment is possible later but not implemented.
 - Manual command registration in `lib.rs` is deliberate for clarity; new modules add one line per command there.
 - No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`, `snapshot-store.ts`, `invalidation.ts`) is optional future work.
+- Linux bundles are built and backend-tested in CI, but desktop integration (`xdg-open`, terminal emulators, global cache discovery) is not automatically smoke-tested. macOS launch branches exist, but macOS packaging is not configured.

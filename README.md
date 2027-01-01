@@ -1,172 +1,209 @@
-# Coderlens
+# CoderLens
 
-Coderlens is a Tauri v2 desktop application for exploring source workspaces. It scans a directory tree to show where Git repositories live, analyzes development artifacts and large regenerable folders, and provides a guarded cleanup workflow for reclaiming disk space.
+**A clearer view of your development workspace.**
+
+CoderLens is a cross-platform desktop application for exploring source workspaces, finding Git repositories, identifying development artifacts, and safely reclaiming disk space.
+
+It brings three tools together:
+
+- **Git Explorer** — discover and inspect Git repositories across a workspace.
+- **Storage Analyzer** — find development artifacts and see how much disk space they use.
+- **Cleanup Manager** — review cleanup candidates and remove selected artifacts with safety checks.
+
+> **Download:** Get the latest Windows or Linux build from [GitHub Releases](../../releases).
+
+> [!WARNING]
+> **Cleanup is permanent.** CoderLens does not use the Recycle Bin. Always use **Preview cleanup** and review the exact paths in the confirmation dialog before deleting anything.
+
+---
 
 ## Features
 
 ### Git Explorer
 
-- Recursive directory scan with live progress, cancellation, and partial results when cancelled.
-- Per-directory classification: repository, nested repository, inside another repository, not a repository, ignored, error.
-- Repository inspection via the system `git` CLI: branch / detached HEAD / unborn branch, dirty working-tree counts, bare repositories, linked worktrees, remotes, and last commit.
-- Expandable tree view with search, sort order, filter chips (repositories, non-Git, nested, dirty, no remote), and an optional flat list view when filtering or searching.
-- Folder rows show a compact repository count badge when repositories exist anywhere in their subfolders.
-- Dashboard with totals: directories, repositories, nested repositories, non-Git directories, ignored directories, errors, and duration.
-- Details panel (desktop side panel or slide-over) with path copy, open in Explorer / VS Code / Terminal, remote links for GitHub and GitLab, and "Initialize Git repository…" for non-repository directories.
-- Repository details include a cached storage summary (artifact count, total size, top artifacts) with an **Open in Storage Analyzer** action.
-- Configurable ignore list: built-in defaults plus user-added folder names, applied case-insensitively.
-- Optional file display (`includeFiles` scan option).
+Explore a workspace and understand where its Git repositories are.
+
+- Recursively scan a directory with live progress, cancellation, and partial results.
+- Classify directories as repositories, nested repositories, directories inside another repository, non-repositories, ignored directories, or errors.
+- Inspect repository details using the system Git CLI, including:
+  - Current branch, detached HEAD, and unborn branch states.
+  - Working-tree change counts.
+  - Bare repositories and linked worktrees.
+  - Remotes and last commit.
+- Browse an expandable directory tree or switch to a flat list when filtering or searching.
+- Search and filter by repository status, nested repositories, dirty working trees, and missing remotes.
+- Open paths in your file manager, VS Code, or a terminal; copy paths; and open recognized GitHub or GitLab remote links.
+- Initialize a Git repository in a non-repository directory.
+- Review a repository's storage summary and open it directly in Storage Analyzer.
+- Configure additional directory names to ignore during scans.
 
 ### Storage Analyzer
 
-- Scans a workspace without following symlinks or junctions and reports total artifact bytes, measured files, ignored directories, and unreadable paths.
-- Detects regenerable development artifacts across JavaScript/TypeScript, Python, Rust, Go, .NET, Java/Kotlin, Unity, Unreal Engine, mobile (Expo/Metro, Xcode, CocoaPods, Flutter/Dart), Bazel, CMake/Conan, Terraform, SwiftPM, and general OS/project caches.
-- Uses project marker context (`package.json`, lockfiles, `Cargo.toml`, `go.mod`, `*.csproj`, Gradle/Maven files, Unity/Xcode/Unreal markers) so generic names such as `build`, `target`, and `bin` are not misclassified.
-- Each artifact reports ecosystem, category, safety level, confidence, file count, size, exact path, detection reason, and detector ID.
-- Explorer UI with search, ecosystem/category/safety filters, sorting, flat list and hierarchical tree views, desktop details panel, and mobile slide-overs.
-- Selection workflow distinguishes **Safe to regenerate**, **Potentially removable**, **Requires caution**, and **Do not remove** (cleanup disabled).
-- Rescan, cancellation, additional excluded folder names, and per-project context. Detected artifact subtrees are measured once and not scanned recursively.
+Find development-related files and folders that may be taking up disk space.
+
+- Scan a workspace without following symlinks or junctions.
+- Detect regenerable development artifacts across JavaScript/TypeScript, Python, Rust, Go, .NET, Java/Kotlin, Unity, Unreal Engine, mobile development, build systems, and common project or operating-system caches.
+- Use project markers and manifest files to reduce false positives for generic directory names such as `build`, `target`, and `bin`.
+- See each detected artifact's ecosystem, category, safety level, confidence, file count, size, path, and detection reason.
+- Browse results in a searchable, filterable list or hierarchical tree.
+- Select artifacts according to their safety classification:
+  - **Safe to regenerate**
+  - **Potentially removable**
+  - **Requires caution**
+  - **Do not remove** — cleanup is disabled for these items.
+- Rescan, cancel scans, and exclude additional directory names from future scans.
 
 ### Cleanup Manager
 
-- Shows the current selection with sizes, safety badges, detection reasons, and caution callouts.
-- Dry-run **Preview cleanup** dialog that revalidates every selected path with the same safety checks as deletion and reports what would be removed or skipped without touching disk.
-- Permanent-delete confirmation dialog listing every exact path, requiring an explicit acknowledgement switch.
-- Backend revalidation of every candidate against the same detector registry and filesystem safety checks immediately before deletion.
-- Rejects the scanned root, paths outside the root, `.git` metadata, symlink/junction components, non-artifacts, `doNotRecommend` items, duplicates, and nested/overlapping selections.
-- Progress events and a per-item result report (removed, failed, skipped with reason), plus a locally persisted history of recent cleanups.
-- Global developer cache discovery and cleanup for npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go, NuGet, Cargo, Gradle, Composer, and RubyGems. Caches are checked automatically when Cleanup Manager opens (with a short-lived snapshot and timestamp), and automatic cleanup runs only hardcoded allowlisted tool commands; manual-only caches are never deleted by Coderlens.
-- Permanent deletion does not use the Recycle Bin; this is stated in the UI and tracked in [TODO.md](TODO.md).
+Review selected artifacts before removing them.
 
-### Application shell
+- Review selected paths, estimated space, safety classifications, and detection reasons.
+- Preview a cleanup as a dry run. Preview revalidates the selected paths and reports what would be removed or skipped without deleting anything.
+- Review the exact paths in a confirmation dialog and explicitly acknowledge the permanent deletion.
+- Revalidate candidates immediately before deletion.
+- Reject unsafe candidates, including paths outside the scanned root, the scanned root itself, `.git` metadata, symlink or junction components, non-artifacts, and overlapping selections.
+- See per-item results and a locally stored history of recent cleanups.
+- Discover global developer caches for tools including npm, pnpm, Yarn, Bun, pip, uv, Poetry, Go, NuGet, Cargo, Gradle, Composer, and RubyGems.
+- Run automatic cleanup only for caches with allowlisted official-tool commands. Caches that require manual action are never deleted by CoderLens.
 
-- Feature navigation between Git Explorer, Storage Analyzer, and Cleanup Manager; the active feature is persisted.
-- Light/dark theme, persisted preferences, and shared tooltip/toast infrastructure.
-- Cross-platform architecture (Windows, macOS, Linux) with platform-specific open actions; primary target is Windows.
+---
 
-## Requirements
+## Download and install
 
-- Node.js 20.19+ (verified with v24.13.0)
-- Rust 1.96.1 (verified) with Cargo
-- Git installed and on `PATH` (verified with 2.46.0.windows.1)
-- WebView2 runtime on Windows (preinstalled on current Windows 10/11)
+Download the latest release from [GitHub Releases](../../releases).
+
+### Windows
+
+Available packages:
+
+- **NSIS installer:** `Coderlens_<version>_x64-setup.exe`
+- **MSI installer:** `Coderlens_<version>_x64_en-US.msi`
+- **Standalone executable:** `coderlens.exe` for portable use.
+
+The standalone executable requires the WebView2 runtime. It is included with current Windows 10 and Windows 11 installations.
+
+Release builds are currently unsigned, so Windows SmartScreen may display a warning.
+
+### Linux
+
+Available packages:
+
+- **Debian/Ubuntu:** `.deb`
+- **Portable:** `.AppImage` (make it executable with `chmod +x` before running).
+
+Linux builds are produced by CI, but Linux desktop integration is newer and less tested than Windows. Desktop actions rely on `xdg-open`, `code` being available on `PATH`, and a supported terminal emulator (`gnome-terminal`, `konsole`, or `xfce4-terminal`).
+
+---
 
 ## Getting started
 
-```powershell
+1. Launch CoderLens.
+2. Choose a feature from the application navigation:
+   - **Git Explorer** to find and inspect repositories.
+   - **Storage Analyzer** to identify development artifacts.
+   - **Cleanup Manager** to review and clean selected artifacts.
+3. Choose a workspace folder when prompted.
+4. Browse the results, use search and filters to narrow them down, and select an item to inspect its details.
+
+### A typical cleanup workflow
+
+1. Open **Storage Analyzer** and scan a workspace.
+2. Review detected artifacts and their safety classifications.
+3. Select the artifacts you want to consider removing. Items marked **Do not remove** cannot be selected.
+4. Open **Cleanup Manager** and review the selected items and estimated space.
+5. Select **Preview cleanup** to see what would be removed or skipped. This does not delete anything.
+6. Choose **Review & clean up…**, inspect every exact path, enable the acknowledgement switch, and confirm.
+7. Review the results and cleanup history.
+
+**Remember:** deletion is permanent and bypasses the Recycle Bin. Do not proceed unless you understand and accept the paths being deleted.
+
+---
+
+## Requirements for building from source
+
+- Node.js 20.19 or newer.
+- Rust 1.96.1 with Cargo.
+- Git installed and available on `PATH`.
+- WebView2 runtime on Windows.
+
+The project has been verified with Node.js 24.13.0, Rust 1.96.1, and Git 2.46.0.
+
+For Debian/Ubuntu, install the Tauri Linux prerequisites:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential curl wget file \
+  libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev patchelf
+```
+
+## Development
+
+Install dependencies and start the Tauri development application:
+
+```bash
 npm install
 npm run tauri dev
 ```
 
-Production build:
+Build the production desktop application:
 
-```powershell
+```bash
 npm run tauri build
 ```
 
-Debug build of the desktop app without installers (useful for quick verification):
+Useful project commands:
 
-```powershell
-npm run build
-cargo build --manifest-path src-tauri\Cargo.toml
-```
-
-> **Dependency pin:** `src-tauri/Cargo.lock` keeps `cargo-platform` at `0.3.3`. Newer `0.3.5` requires Rust 1.97, while this project is verified with Rust 1.96.1. If Cargo updates it, restore the pin with:
->
-> ```powershell
-> cargo update -p cargo-platform --precise 0.3.3 --manifest-path src-tauri\Cargo.toml
-> ```
-
-## Scripts
-
-| Command | Purpose |
+| Command | Description |
 | --- | --- |
-| `npm run dev` | Start the Vite dev server on port 1420 (used by Tauri). |
-| `npm run build` | Type-check (`tsc -b`) and build the frontend into `dist/`. |
-| `npm run preview` | Preview the built frontend (browser only; Tauri commands unavailable). |
-| `npm run typecheck` | TypeScript project build without emitting output. |
-| `npm run lint` | ESLint over the repository. |
-| `npm run tauri` | Tauri CLI passthrough (`dev`, `build`, `icon`, …). |
-| `cargo test --manifest-path src-tauri\Cargo.toml --lib` | Run backend unit tests. |
-| `cargo clippy --manifest-path src-tauri\Cargo.toml --all-targets` | Lint the Rust backend. |
+| `npm run dev` | Start the Vite development server on port 1420. |
+| `npm run build` | Type-check and build the frontend into `dist/`. |
+| `npm run preview` | Preview the frontend in a browser. Tauri commands are unavailable in this mode. |
+| `npm run typecheck` | Run the TypeScript project build without emitting output. |
+| `npm run lint` | Run ESLint. |
+| `npm run tauri` | Run the Tauri CLI. |
+| `cargo test --manifest-path src-tauri/Cargo.toml --lib` | Run backend unit tests. |
+| `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets` | Run Clippy on the Rust backend. |
 
-## Usage
+For architecture, detection rules, and implementation details, see the documentation links below.
 
-### Git Explorer
+---
 
-1. Open **Git Explorer** and click **Choose folder** in the sidebar (or reuse a previous scan from history).
-2. Watch progress in the dashboard; **Cancel** stops the scan and keeps the partial tree.
-3. Browse the tree or filter/search for a flat directory list. Use filter chips to focus on repositories, non-Git directories, nested repositories, dirty repositories, or repositories without remotes.
-4. Select a directory or file to inspect details and run actions:
-   - **Explorer / Reveal** opens Windows Explorer at the folder or selects the file.
-   - **VS Code** opens the path with `code --reuse-window`.
-   - **Terminal** opens a new PowerShell window in the directory.
-   - **Copy path** copies the path to the clipboard.
-   - Remote links open GitHub/GitLab repository pages for recognized `github.com` / `gitlab.com` remote URLs (SSH and HTTPS forms).
-   - **Initialize Git repository…** runs `git init` in a non-repository directory after confirmation (warns when the directory is nested inside an existing repository).
-5. Manage ignored folder names in the sidebar; changes apply on the next scan.
-6. In repository details, review the **Storage** section and use **Open in Storage Analyzer** to analyze that repository and select artifacts.
+## Documentation
 
-### Storage Analyzer
+- [Architecture](docs/ARCHITECTURE.md) — application modules and data flow.
+- [Git detection](docs/GIT_DETECTION.md) — Git directory classification and detection rules.
+- [Storage detection](docs/STORAGE_DETECTION.md) — artifact detection rules, cleanup safety, and global cache behavior.
+- [TODO](TODO.md) — known follow-up work.
 
-1. Open **Storage Analyzer** and choose a workspace folder, or arrive from a repository's **Open in Storage Analyzer** action.
-2. Review totals and browse artifacts in list or tree view. Filter by search text, ecosystem, category, safety, or sort order.
-3. Select artifacts individually or use **Select safe**. Items marked **Do not remove** cannot be selected.
-4. Inspect a selected artifact for its safety explanation, confidence, detection reason, exact path, and Reveal / VS Code / Terminal actions.
-5. Use the sidebar or top controls to change the workspace folder, rescan, or cancel. Add extra folder names to the **Excluded directories** list to skip them on future scans; changes take effect after a rescan.
-6. Open **Cleanup Manager** to review the selection and confirm deletion.
+---
 
-### Cleanup Manager
+## Platform support
 
-1. Review the selected artifacts, estimated space, and any caution warnings.
-2. Use **Select safe to regenerate** to queue only safe artifacts, or return to the Storage Analyzer to add/remove items.
-3. Optionally click **Preview cleanup** to dry-run the exact selection and see which paths would be removed or skipped. Nothing is deleted during preview.
-4. Click **Review & clean up…** (or **Continue to delete…** from the preview), read the exact path list, enable the acknowledgement switch, and confirm. Deletion is permanent and bypasses the Recycle Bin.
-5. Review per-item removed / failed / skipped results and the locally stored cleanup history. Failed items stay selected for another attempt.
-6. Global developer caches are checked automatically when the page opens and can be rechecked with **Refresh caches**. Only caches marked **Official tool command** offer cleaning; manual-only locations show instructions and are never modified by Coderlens.
+CoderLens is built with Tauri v2 and is designed for Windows and Linux. Windows is currently the primary target. Linux packages are built by CI, but Linux desktop integration is newer and less tested. macOS is not currently packaged.
 
-## Storage keys
+---
 
-Preferences are stored in browser `localStorage` of the app webview:
+## Contributing
 
-- `coderlens.feature` – active feature (`"git"`, `"storage"`, or `"cleanup"`)
-- `coderlens.root` – last scanned Git root path
-- `coderlens.history` – up to 8 recent Git scans `{ path, scannedAt, repositories }`
-- `coderlens.extraIgnored` – user-defined ignored folder names for Git scans
-- `coderlens.showFiles` – whether Git scans include files
-- `coderlens.theme` – `"light"` or `"dark"`
-- `coderlens.storage.root` – last scanned storage workspace path
-- `coderlens.storage.extraIgnored` – additional folder names skipped by storage scans
-- `coderlens.storage.cleanupHistory` – up to 10 recent cleanup summaries
-- `coderlens.storage.view` – storage explorer view (`"list"` or `"tree"`)
+Contributions, bug reports, and suggestions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request.
 
-## Project structure
+Before submitting a pull request, run the relevant checks:
 
-```
-assets/                 app icon source
-docs/                   architecture, Git detection, and storage detection documentation
-src/                    React + TypeScript frontend
-  app/                  application shell (App, AppHeader, feature navigation)
-  shared/               reusable UI, hooks, utilities and system APIs
-  features/
-    git-explorer/       Git Explorer feature (components, hooks, services, types)
-    storage-analyzer/   Storage Analyzer feature, workspace context, repository storage hook
-    cleanup-manager/    Cleanup Manager feature (selection review, cleanup, global caches)
-src-tauri/              Rust backend (Tauri v2)
-  src/lib.rs            bootstrap and command registration
-  src/app/              managed task state (independent Git and storage cancellation)
-  src/shared/           reusable fs, process, progress and system helpers
-  src/modules/
-    git_explorer/       commands, service, models, git adapter, scanner
-    storage_analyzer/   models, markers, detectors, scanner, global caches, service, commands
-    cleanup_manager/    models, service, commands
+```bash
+npm run typecheck
+npm run lint
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details and data flow, [docs/GIT_DETECTION.md](docs/GIT_DETECTION.md) for Git classification rules, and [docs/STORAGE_DETECTION.md](docs/STORAGE_DETECTION.md) for artifact rules, cleanup safety, and global cache behavior.
+For changes involving artifact detection or cleanup, review the [storage detection and cleanup documentation](docs/STORAGE_DETECTION.md). Changes to cleanup behavior should preserve the existing safety checks and dry-run workflow.
 
-## Tests and verification
+When reporting a bug, include the steps to reproduce it, the expected behavior, and what happened instead. Avoid including private workspace paths or other sensitive information in public reports.
 
-- Backend unit tests cover Git probing/parsing, scanner classification, ignore handling, symlinks, URL validation, storage detection across ecosystems, artifact measurement, cancellation, global cache allowlisting, cleanup safety, and dry-run previews (`cargo test --lib`, 43 tests).
-- Frontend checks: `npm run typecheck`, `npm run lint`, `npm run build`. Storage Analyzer and Cleanup Manager are lazy-loaded feature chunks.
-- Frontend scan/cache snapshots are in-memory and shared across tab switches; cleanup, Git init, and global cache cleanup publish invalidation events so stale data is refreshed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend-snapshots-and-invalidation) for the snapshot and invalidation model.
-- The debug desktop binary can be launched as a smoke check after a full build.
+---
+
+## License
+
+This repository does not currently include a license. Until a license is added, do not assume that the code may be reused, modified, or redistributed.

@@ -22,7 +22,7 @@ Core Git Explorer, Storage Analyzer, and Cleanup Manager functionality is implem
 - [ ] Add automatic official cleanup for Yarn, Cargo, and Gradle caches where a safe, version-stable command can be confirmed. They are currently manual-only with instructions (Poetry and RubyGems are also manual-only).
 - [x] Auto-refresh global cache sizes when Cleanup Manager opens, with a short-lived snapshot and **Last checked** timestamp. The **Refresh caches** button always forces a new discovery pass.
 - [x] Add additional tool-discovered caches. Added Bun, uv, Poetry, Composer, and RubyGems discovery/cleanup entries; remaining ideas include Homebrew and platform-specific caches.
-- [ ] Document/verify global cache behavior on macOS and Linux; command discovery is primarily validated on Windows.
+- [ ] Verify global cache discovery and cleanup on Linux at runtime; command discovery is currently validated primarily on Windows (CI compiles and unit-tests Linux).
 
 ## Frontend and quality
 
@@ -30,4 +30,6 @@ Core Git Explorer, Storage Analyzer, and Cleanup Manager functionality is implem
 - [ ] Add Vitest coverage for pure frontend helpers (`git-explorer/lib/tree.ts`, `git-remote.ts`, `storage-analyzer/lib/storage.ts`, `shared/lib/format.ts`, `shared/lib/snapshot-store.ts`, `shared/lib/invalidation.ts`).
 - [x] Address the production Vite chunk-size warning by lazy-loading the Storage Analyzer and Cleanup Manager pages and splitting the lightweight storage public API. The main chunk is now under the 500 kB warning threshold.
 - [x] Fix the remaining ESLint `react-refresh/only-export-components` warnings by moving `buttonVariants` and `badgeVariants` into separate variant modules.
+- [x] Add a tag-triggered GitHub Actions release workflow for Windows (MSI/NSIS/exe) and Linux (deb/AppImage) with checks and draft release creation (`.github/workflows/release.yml`).
 - [ ] Add end-to-end smoke automation that launches the built desktop binary and exercises both feature pages.
+- [ ] Add a Linux desktop QA pass covering `xdg-open` and terminal emulators; macOS packaging is not configured yet.

@@ -245,5 +245,6 @@ Command safety:
 - Link targets are never followed or measured; an artifact directory containing links excludes those links from its reported size.
 - Artifact matching is name- and marker-based, not content-based; custom build outputs with unusual names are not detected unless explicitly named in a detector.
 - Global caches are measured on open/refresh, not monitored continuously. The 60-second frontend snapshot can be stale after tool cache changes until refreshed or invalidated. Yarn, Poetry, Cargo, Gradle, and RubyGems require manual cleanup.
+- Global cache discovery relies on installed CLI tools or platform fallbacks (`%LOCALAPPDATA%` on Windows, `~/.cache`/`~/.npm`/`~/.cargo`/`~/.gradle` elsewhere). Linux builds compile and pass backend unit tests in CI, but runtime discovery has been validated primarily on Windows; macOS is not packaged yet.
 - The cap of 100 issues means large numbers of unreadable directories are counted in `errors` but not all listed in `issues`.
 - Preview is advisory: files and directories can change between preview and actual deletion, so cleanup revalidates every candidate again at deletion time.
