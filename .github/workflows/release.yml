@@ -188,7 +188,6 @@ jobs:
 
             - Builds are unsigned; Windows SmartScreen may show a warning.
             - **Cleanup is permanent** and bypasses the Recycle Bin. Use **Preview cleanup** and review the exact path list before deleting.
-            - Preferences from pre-CoderLens builds are not migrated.
             - Linux desktop actions require `xdg-open`, `code` on `PATH`, and a supported terminal emulator (`gnome-terminal`, `konsole`, or `xfce4-terminal`).
 
             ### Documentation
