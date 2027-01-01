@@ -70,7 +70,7 @@ Review selected artifacts before removing them.
 
 ## Download and install
 
-Download the latest release from [GitHub Releases](../../releases).
+Download the latest release from [GitHub Releases](../../releases). Each release includes `SHA256SUMS.txt` so you can verify the downloaded files.
 
 ### Windows
 

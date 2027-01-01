@@ -155,14 +155,43 @@ jobs:
           name: coderlens-linux
           path: release-assets
 
-      - name: List release assets
-        run: ls -lh release-assets
+      - name: Generate checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Coderlens ${{ github.ref_name }}
+          name: CoderLens ${{ github.ref_name }}
           draft: true
           prerelease: false
           generate_release_notes: true
+          body: |
+            Coderlens is a desktop workspace explorer for Git repositories, storage analysis, and guarded cleanup.
+
+            ### Downloads
+
+            **Windows**
+            - `Coderlens_<version>_x64-setup.exe` - recommended installer (NSIS)
+            - `Coderlens_<version>_x64_en-US.msi` - MSI installer
+            - `coderlens.exe` - standalone portable executable (requires WebView2, included on Windows 10/11)
+
+            **Linux**
+            - `Coderlens_<version>_amd64.AppImage` - portable app; `chmod +x` and run
+            - `Coderlens_<version>_amd64.deb` - Debian/Ubuntu package
+
+            Verify downloads with `SHA256SUMS.txt`.
+
+            ### Before you install
+
+            - Builds are unsigned; Windows SmartScreen may show a warning.
+            - **Cleanup is permanent** and bypasses the Recycle Bin. Use **Preview cleanup** and review the exact path list before deleting.
+            - Preferences from pre-CoderLens builds are not migrated.
+            - Linux desktop actions require `xdg-open`, `code` on `PATH`, and a supported terminal emulator (`gnome-terminal`, `konsole`, or `xfce4-terminal`).
+
+            ### Documentation
+
+            [README](${{ github.server_url }}/${{ github.repository }}#readme) | [Architecture](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.repository.default_branch }}/docs/ARCHITECTURE.md) | [Storage & cleanup rules](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.repository.default_branch }}/docs/STORAGE_DETECTION.md)
           files: release-assets/*

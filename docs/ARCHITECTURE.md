@@ -249,7 +249,7 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 | --- | --- | --- |
 | `build` (Windows) | `windows-latest` | `coderlens.exe`, MSI installer, NSIS setup executable |
 | `build` (Linux) | `ubuntu-22.04` | `.deb` package, `.AppImage` |
-| `release` | `ubuntu-latest` | Downloads both artifact sets and creates one draft GitHub Release |
+| `release` | `ubuntu-latest` | Downloads both artifact sets, generates `SHA256SUMS.txt`, and creates one draft GitHub Release with install/safety notes |
 
 Both build jobs run the same verification gate: Node 24 with `npm ci`, typecheck, ESLint, `cargo fmt --check`, `cargo clippy --all-targets --locked -D warnings`, and backend tests. On tag builds, an additional check requires the tag (`vX.Y.Z`) to match `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`. The Linux job installs Tauri's WebKitGTK/GTK development prerequisites and sets `APPIMAGE_EXTRACT_AND_RUN=1` for FUSE-free AppImage bundling. Artifacts are uploaded per platform; on tags the `release` job creates a single draft release for manual review. `workflow_dispatch` runs only the build matrix and uploads workflow artifacts. The workflow uses `GITHUB_TOKEN` with job-scoped `contents: write`, and builds are currently unsigned.
 
