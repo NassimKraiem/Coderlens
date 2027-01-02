@@ -4,7 +4,7 @@ Coderlens is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git,
 
 ## Workspace layout
 
-The repository is a Cargo workspace rooted at `Cargo.toml`; `Cargo.lock` and build output live at the repository root. `src-tauri/` contains the desktop Tauri shell, whose executable target and `mainBinaryName` are `coderlens-desktop`; its feature modules are thin adapters that manage Tauri state, spawn blocking work, and emit events. `crates/coderlens-core` contains the shared pure-Rust models, Git and storage scanners, cleanup safety engine, and progress/cancellation helpers, with no Tauri dependency. `crates/coderlens-cli` builds the headless `coderlens` CLI over `coderlens-core` with Git, storage, and cleanup commands; see [CLI_PLAN.md](CLI_PLAN.md).
+The repository is a Cargo workspace rooted at `Cargo.toml`; `Cargo.lock` and build output live at the repository root. `src-tauri/` contains the desktop Tauri shell, whose executable target and `mainBinaryName` are `coderlens-desktop`; its feature modules are thin adapters that manage Tauri state, spawn blocking work, and emit events. `crates/coderlens-core` contains the shared pure-Rust models, Git and storage scanners, cleanup safety engine, and progress/cancellation helpers, with no Tauri dependency. `crates/coderlens-cli` builds the headless `coderlens` CLI over `coderlens-core` with Git, storage, and cleanup commands; see [CLI.md](CLI.md).
 
 ## High-level flows
 
@@ -253,9 +253,10 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 | --- | --- | --- |
 | `build` (Windows) | `windows-latest` | `coderlens-desktop.exe`, MSI installer, NSIS setup executable |
 | `build` (Linux) | `ubuntu-22.04` | `.deb` package, `.AppImage` |
-| `release` | `ubuntu-latest` | Downloads both artifact sets, generates `SHA256SUMS.txt`, and creates one draft GitHub Release with install/safety notes |
+| `cli` | `ubuntu-22.04` | `coderlens-cli-linux-x64.tar.gz` (headless `coderlens` binary + README) |
+| `release` | `ubuntu-latest` | Downloads all artifact sets, generates `SHA256SUMS.txt`, and creates one draft GitHub Release with install/safety notes |
 
-Both build jobs run the same verification gate: Node 24 with `npm ci`, typecheck, ESLint, `cargo fmt --check`, `cargo clippy --all-targets --locked -D warnings`, and backend tests. On tag builds, an additional check requires the tag (`vX.Y.Z`) to match `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`. The Linux job installs Tauri's WebKitGTK/GTK development prerequisites and sets `APPIMAGE_EXTRACT_AND_RUN=1` for FUSE-free AppImage bundling. Artifacts are uploaded per platform; on tags the `release` job creates a single draft release for manual review. `workflow_dispatch` runs only the build matrix and uploads workflow artifacts. The workflow uses `GITHUB_TOKEN` with job-scoped `contents: write`, and builds are currently unsigned.
+The two desktop `build` jobs run the same verification gate: Node 24 with `npm ci`, typecheck, ESLint, `cargo fmt --check`, `cargo clippy --all-targets --locked -D warnings`, and backend tests. On tag builds, an additional check requires the tag (`vX.Y.Z`) to match `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/coderlens-core/Cargo.toml`, and `crates/coderlens-cli/Cargo.toml`. The Linux desktop job installs Tauri's WebKitGTK/GTK development prerequisites and sets `APPIMAGE_EXTRACT_AND_RUN=1` for FUSE-free AppImage bundling. The separate `cli` job installs no desktop libraries: it runs `coderlens-cli` formatting/Clippy/tests, verifies its dependency tree and `ldd` output contain no Tauri/GTK/WebKit libraries, performs a no-display JSON smoke scan, and packages the tarball. Artifacts are uploaded per platform/job; on tags the `release` job creates a single draft release for manual review. `workflow_dispatch` runs the build and CLI jobs and uploads workflow artifacts without creating a release. The workflow uses `GITHUB_TOKEN` with job-scoped `contents: write`, and builds are currently unsigned.
 
 ## Remaining architectural limitations
 
@@ -268,4 +269,4 @@ Both build jobs run the same verification gate: Node 24 with `npm ci`, typecheck
 - Invalidation is conservative and path-overlap based; it does not detect external filesystem changes made outside Coderlens. A path-keyed workspace metadata registry for cross-feature enrichment is possible later but not implemented.
 - Manual command registration in `lib.rs` is deliberate for clarity; new modules add one line per command there.
 - No frontend automated tests yet; adding Vitest for pure helpers (`tree.ts`, `git-remote.ts`, `storage.ts`, `snapshot-store.ts`, `invalidation.ts`) is optional future work.
-- Linux bundles are built and backend-tested in CI, but desktop integration (`xdg-open`, terminal emulators, global cache discovery) is not automatically smoke-tested. macOS launch branches exist, but macOS packaging is not configured.
+- Linux bundles are built and backend-tested in CI, but desktop integration (`xdg-open`, terminal emulators, global cache discovery) is not automatically smoke-tested. The headless CLI is smoke-tested in CI without a display, but is packaged only as a glibc x86_64 tarball; static/musl builds and Debian packaging remain future work. macOS launch branches exist, but macOS packaging is not configured.

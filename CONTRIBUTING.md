@@ -43,8 +43,8 @@ Run the relevant frontend and backend checks before submitting:
 npm run typecheck
 npm run lint
 npm run build
-cargo test --manifest-path src-tauri/Cargo.toml --lib
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 If your change only affects one part of the application, run the checks relevant to that part and mention any checks you did not run in the pull request.
@@ -53,7 +53,7 @@ If your change only affects one part of the application, run the checks relevant
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
-1. Update the version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` so that all three match.
+1. Update the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/coderlens-core/Cargo.toml`, and `crates/coderlens-cli/Cargo.toml` so that all five match.
 2. Commit and push the version change.
 3. Create and push an annotated tag matching the version:
 
@@ -62,7 +62,7 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
    git push origin v0.1.0
    ```
 
-The workflow runs the checks, builds the Windows and Linux bundles, generates `SHA256SUMS.txt`, and creates a **draft** GitHub Release with install and safety notes. Review the assets and draft text, then publish the release manually. Running the workflow via `workflow_dispatch` builds and uploads workflow artifacts without creating a release.
+The workflow runs the checks, builds the Windows and Linux desktop bundles and the headless Linux CLI tarball, generates `SHA256SUMS.txt`, and creates a **draft** GitHub Release with install and safety notes. Review the assets and draft text, then publish the release manually. Running the workflow via `workflow_dispatch` builds and uploads workflow artifacts without creating a release.
 
 Draft release creation uses `GITHUB_TOKEN` with job-scoped `contents: write`. If the release job gets a permission error, enable **Settings → Actions → General → Workflow permissions → Read and write permissions**.
 

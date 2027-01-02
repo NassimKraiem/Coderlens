@@ -2,7 +2,7 @@
 
 **A clearer view of your development workspace.**
 
-CoderLens is a cross-platform desktop application for exploring source workspaces, finding Git repositories, identifying development artifacts, and safely reclaiming disk space.
+CoderLens is a cross-platform desktop application for exploring source workspaces, finding Git repositories, identifying development artifacts, and safely reclaiming disk space. A headless Linux CLI (`coderlens`) exposes the same Git, storage, and cleanup engine for servers, containers, and SSH sessions.
 
 It brings three tools together:
 
@@ -10,7 +10,7 @@ It brings three tools together:
 - **Storage Analyzer** — find development artifacts and see how much disk space they use.
 - **Cleanup Manager** — review cleanup candidates and remove selected artifacts with safety checks.
 
-> **Download:** Get the latest Windows or Linux build from [GitHub Releases](../../releases).
+> **Download:** Get the latest Windows or Linux desktop build and the Linux CLI tarball from [GitHub Releases](../../releases).
 
 > [!WARNING]
 > **Cleanup is permanent.** CoderLens does not use the Recycle Bin. Always use **Preview cleanup** and review the exact paths in the confirmation dialog before deleting anything.
@@ -93,6 +93,33 @@ Available packages:
 
 Linux builds are produced by CI, but Linux desktop integration is newer and less tested than Windows. Desktop actions rely on `xdg-open`, `code` being available on `PATH`, and a supported terminal emulator (`gnome-terminal`, `konsole`, or `xfce4-terminal`).
 
+### Linux CLI (headless)
+
+Each release also includes `coderlens-cli-linux-x64.tar.gz` for servers, containers, and SSH sessions. The `coderlens` binary requires Git on `PATH` and does not require a graphical session, GTK, or WebKitGTK.
+
+```bash
+tar -xzf coderlens-cli-linux-x64.tar.gz
+sudo install -m 0755 coderlens-cli-linux-x64/coderlens /usr/local/bin/coderlens
+coderlens --version
+```
+
+Examples:
+
+```bash
+coderlens git scan /srv/project --json
+coderlens storage scan /srv/project --json > scan.json
+coderlens storage repo /srv/project
+coderlens cleanup preview /srv/project --path /srv/project/target --path /srv/project/dist
+coderlens cleanup apply /srv/project --path /srv/project/target --yes
+```
+
+- `--ignore` and `--exclude` may be repeated; cleanup requires at least one explicit `--path`, and `apply` requires `--yes`.
+- JSON/text results go to stdout; progress and errors go to stderr.
+- Exit codes: `0` success, `1` operational failure, `2` invalid usage, `130` cancelled scan.
+- The CLI uses the same cleanup safety validation as the desktop app; see the [CLI documentation](docs/CLI.md) and the [CLI README](crates/coderlens-cli/README.md).
+
+**Cleanup is permanent.** Always run `coderlens cleanup preview` first, and pass only paths you intend to remove.
+
 ---
 
 ## Getting started
@@ -128,6 +155,8 @@ Linux builds are produced by CI, but Linux desktop integration is newer and less
 
 The project has been verified with Node.js 24.13.0, Rust 1.96.1, and Git 2.46.0.
 
+Building only the headless CLI requires Rust and Git; Node.js, WebView2, and the desktop libraries below are needed only for the desktop application and its installers.
+
 For Debian/Ubuntu, install the Tauri Linux prerequisites:
 
 ```bash
@@ -162,8 +191,9 @@ Useful project commands:
 | `npm run typecheck` | Run the TypeScript project build without emitting output. |
 | `npm run lint` | Run ESLint. |
 | `npm run tauri` | Run the Tauri CLI. |
-| `cargo test --manifest-path src-tauri/Cargo.toml --lib` | Run backend unit tests. |
-| `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets` | Run Clippy on the Rust backend. |
+| `cargo test --workspace --locked` | Run Rust workspace tests (desktop, core, and CLI). |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Run Clippy on all Rust crates. |
+| `cargo build -p coderlens-cli --release --locked` | Build the headless `coderlens` CLI. |
 
 For architecture, detection rules, and implementation details, see the documentation links below.
 
@@ -174,14 +204,14 @@ For architecture, detection rules, and implementation details, see the documenta
 - [Architecture](docs/ARCHITECTURE.md) — application modules and data flow.
 - [Git detection](docs/GIT_DETECTION.md) — Git directory classification and detection rules.
 - [Storage detection](docs/STORAGE_DETECTION.md) — artifact detection rules, cleanup safety, and global cache behavior.
-- [CLI plan](docs/CLI_PLAN.md) — planned Linux CLI and workspace split.
+- [CLI](docs/CLI.md) — headless `coderlens` CLI, command surface, and packaging.
 - [TODO](TODO.md) — known follow-up work.
 
 ---
 
 ## Platform support
 
-CoderLens is built with Tauri v2 and is designed for Windows and Linux. Windows is currently the primary target. Linux packages are built by CI, but Linux desktop integration is newer and less tested. macOS is not currently packaged.
+CoderLens is built with Tauri v2 and is designed for Windows and Linux. Windows is currently the primary target. Linux packages are built by CI, but Linux desktop integration is newer and less tested. The release workflow also builds and packages the headless `coderlens` CLI as a Linux x64 tarball. macOS is not currently packaged.
 
 ---
 
@@ -195,8 +225,8 @@ Before submitting a pull request, run the relevant checks:
 npm run typecheck
 npm run lint
 npm run build
-cargo test --manifest-path src-tauri/Cargo.toml --lib
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 For changes involving artifact detection or cleanup, review the [storage detection and cleanup documentation](docs/STORAGE_DETECTION.md). Changes to cleanup behavior should preserve the existing safety checks and dry-run workflow.
