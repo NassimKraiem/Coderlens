@@ -111,11 +111,14 @@ coderlens storage scan /srv/project --json > scan.json
 coderlens storage repo /srv/project
 coderlens cleanup preview /srv/project --path /srv/project/target --path /srv/project/dist
 coderlens cleanup apply /srv/project --path /srv/project/target --yes
+coderlens caches list --json
+coderlens caches clean npm-cache --yes
 ```
 
 - `--ignore` and `--exclude` may be repeated; cleanup requires at least one explicit `--path`, and `apply` requires `--yes`.
+- Global cache cleanup uses only allowlisted official tool commands; manual-only caches return their cleanup hint instead of running a command.
 - JSON/text results go to stdout; progress and errors go to stderr.
-- Exit codes: `0` success, `1` operational failure, `2` invalid usage, `130` cancelled scan.
+- Exit codes: `0` success, `1` operational failure or `cleanup apply` items that failed, `2` invalid usage, `130` cancelled scan.
 - The CLI uses the same cleanup safety validation as the desktop app; see the [CLI documentation](docs/CLI.md) and the [CLI README](crates/coderlens-cli/README.md).
 
 **Cleanup is permanent.** Always run `coderlens cleanup preview` first, and pass only paths you intend to remove.

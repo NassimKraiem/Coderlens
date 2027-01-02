@@ -24,12 +24,15 @@ coderlens storage scan <PATH> [--json] [--exclude <NAME>]...
 coderlens storage repo <PATH> [--json]
 coderlens cleanup preview <ROOT> --path <ARTIFACT_PATH>... [--json]
 coderlens cleanup apply <ROOT> --path <ARTIFACT_PATH>... --yes [--json]
+coderlens caches list [--json]
+coderlens caches clean <ID> --yes [--json]
 ```
 
 - `--ignore` and `--exclude` may be repeated to add directory names to skip.
 - Cleanup accepts only explicitly supplied `--path` values and requires at least one. `cleanup apply` also requires `--yes`.
+- `caches clean` requires `--yes` and executes only allowlisted official tool commands; manual-only caches return their cleanup hint as an error.
 - Results go to stdout as JSON with `--json` or as a text summary. Progress and diagnostics go to stderr, so stdout can be piped safely.
-- Exit codes: `0` success, `1` operational failure, `2` invalid usage, `130` cancelled scan.
+- Exit codes: `0` success, `1` operational failure or `cleanup apply` items that failed, `2` invalid usage, `130` cancelled scan.
 
 ## Examples
 
@@ -50,9 +53,13 @@ coderlens cleanup preview /srv/project \
 
 # Apply the same cleanup after reviewing the preview.
 coderlens cleanup apply /srv/project --path /srv/project/target --yes
+
+# List global developer caches, then clean one by its ID.
+coderlens caches list --json
+coderlens caches clean npm-cache --yes
 ```
 
-> **Cleanup is permanent.** CoderLens bypasses the Recycle Bin. Always run `cleanup preview` first, and pass only paths you intend to remove. Apply revalidates every path and rejects unsafe selections such as the root directory, `.git` metadata, symlinks, paths outside the root, non-artifacts, and overlapping selections.
+> **Cleanup is permanent.** CoderLens bypasses the Recycle Bin. Always run `cleanup preview` first, and pass only paths you intend to remove. Apply revalidates every path and rejects unsafe selections such as the root directory, `.git` metadata, symlinks, paths outside the root, non-artifacts, and overlapping selections. Global cache cleanup uses only the hardcoded allowlisted catalog; it never passes a discovered or user-supplied path to a shell command.
 
 ## Build from source
 

@@ -294,6 +294,29 @@ fn cleanup_apply_skips_unsafe_paths_without_deleting_them() {
 }
 
 #[test]
+fn caches_clean_requires_yes_and_rejects_unknown_id() {
+    let refused = coderlens()
+        .arg("caches")
+        .arg("clean")
+        .arg("npm-cache")
+        .output()
+        .expect("run coderlens");
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(stdout(&refused).is_empty());
+    assert!(stderr(&refused).contains("--yes"));
+
+    let unknown = coderlens()
+        .args(["caches", "clean", "does-not-exist", "--yes", "--json"])
+        .output()
+        .expect("run coderlens");
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(stdout(&unknown).is_empty());
+    let diagnostics = stderr(&unknown);
+    assert!(diagnostics.contains("error:"));
+    assert!(diagnostics.contains("Unknown global cache"));
+}
+
+#[test]
 fn operational_failures_exit_one_with_clean_stdout() {
     let temp = tempfile::tempdir().expect("temp dir");
     let missing = temp.path().join("missing");
@@ -337,6 +360,7 @@ fn usage_errors_exit_two_and_help_lists_commands() {
     assert!(text.contains("git"));
     assert!(text.contains("storage"));
     assert!(text.contains("cleanup"));
+    assert!(text.contains("caches"));
 
     let version = coderlens()
         .arg("--version")

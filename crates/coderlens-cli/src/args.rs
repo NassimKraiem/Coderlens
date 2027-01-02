@@ -21,6 +21,8 @@ pub enum Command {
     Storage(StorageArgs),
     /// Preview or apply guarded artifact cleanup.
     Cleanup(CleanupArgs),
+    /// Discover or clean global developer caches.
+    Caches(CachesArgs),
 }
 
 #[derive(Debug, Args)]
@@ -116,6 +118,39 @@ pub struct CleanupApplyArgs {
     #[arg(long = "path", value_name = "ARTIFACT_PATH", required = true)]
     pub paths: Vec<PathBuf>,
     /// Confirm actual deletion.
+    #[arg(long)]
+    pub yes: bool,
+    /// Emit the cleanup result as JSON on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CachesArgs {
+    #[command(subcommand)]
+    pub command: CachesCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CachesCommand {
+    /// List discovered global developer caches.
+    List(CachesListArgs),
+    /// Run the allowlisted cleanup command for one global cache.
+    Clean(CachesCleanArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CachesListArgs {
+    /// Emit the cache list as JSON on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CachesCleanArgs {
+    /// Cache ID reported by `coderlens caches list`.
+    pub id: String,
+    /// Confirm running the cache's official cleanup command.
     #[arg(long)]
     pub yes: bool,
     /// Emit the cleanup result as JSON on stdout.

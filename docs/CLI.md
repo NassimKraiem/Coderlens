@@ -2,7 +2,7 @@
 
 `coderlens` is a headless CLI for CoderLens that reuses the same Git detection, storage analysis, and cleanup safety engine as the desktop app. It has no Tauri, GTK, WebKitGTK, or frontend dependencies, so it works on servers, containers, and SSH sessions without a graphical session.
 
-Git must be available on `PATH` for `git scan`. Release packages target x86_64 Linux (glibc).
+Git must be available on `PATH` for `git scan`. Global cache discovery and cleanup invoke official tool commands available on `PATH`. Release packages target x86_64 Linux (glibc).
 
 ## Installation
 
@@ -30,6 +30,8 @@ coderlens storage scan <PATH> [--json] [--exclude <NAME>]...
 coderlens storage repo <PATH> [--json]
 coderlens cleanup preview <ROOT> --path <ARTIFACT_PATH>... [--json]
 coderlens cleanup apply <ROOT> --path <ARTIFACT_PATH>... --yes [--json]
+coderlens caches list [--json]
+coderlens caches clean <ID> --yes [--json]
 ```
 
 | Command | Behavior |
@@ -39,6 +41,8 @@ coderlens cleanup apply <ROOT> --path <ARTIFACT_PATH>... --yes [--json]
 | `storage repo` | Analyzes one repository directory without a workspace-wide scan. |
 | `cleanup preview` | Non-destructively revalidates explicitly selected artifact paths, exactly like desktop cleanup preview. |
 | `cleanup apply` | Deletes explicitly selected artifact paths after the same pre-deletion revalidation as the desktop app. Requires `--yes`. |
+| `caches list` | Lists discovered global developer caches, sizes, ecosystems, cleanup kinds, and cleanup hints with the same catalog as Cleanup Manager. |
+| `caches clean` | Runs the allowlisted official cleanup command for one cache ID from `caches list`. Requires `--yes`; manual-only caches return their cleanup hint as an operational error. |
 
 Cleanup accepts only explicitly supplied `--path` values and requires at least one. There is no implicit "delete every detected artifact" flag; always review a `cleanup preview` before applying.
 
@@ -61,6 +65,12 @@ coderlens cleanup preview /srv/project \
 
 # Apply a vetted cleanup selection.
 coderlens cleanup apply /srv/project --path /srv/project/target --yes
+
+# List global developer caches, including manual-only caches and hints.
+coderlens caches list --json
+
+# Run the official cleanup command for one cache ID.
+coderlens caches clean npm-cache --yes
 ```
 
 ## Output and exit codes
@@ -72,9 +82,9 @@ coderlens cleanup apply /srv/project --path /srv/project/target --yes
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Command completed. `cleanup apply` may still report per-item failures in its result. |
-| `1` | Operational failure, such as an inaccessible root or a failed core operation. |
-| `2` | Invalid usage or arguments, including `cleanup apply` without `--yes`. |
+| `0` | Command completed and, for `cleanup apply`, every item succeeded or was intentionally skipped. |
+| `1` | Operational failure, such as an inaccessible root, unknown or manual-only global cache clean, a failed core operation, or one or more failed items during `cleanup apply`. The `cleanup apply` result is still emitted before the command exits with code `1`. |
+| `2` | Invalid usage or arguments, including `cleanup apply` or `caches clean` without `--yes`. |
 | `130` | Scan cancelled by Ctrl-C; partial results are still emitted. |
 
 ## Cleanup safety
@@ -86,6 +96,8 @@ The CLI calls `coderlens-core` directly and never reimplements validation rules.
 - Candidates are revalidated immediately before deletion.
 - Paths outside the scanned root, the root itself, `.git` metadata, symlinks or junctions, non-artifacts, and duplicate or overlapping selections are rejected.
 - Cleanup is permanent and bypasses the Recycle Bin.
+
+Global cache cleanup is separate from workspace artifact cleanup. `caches clean` resolves an ID only from `coderlens-core`'s hardcoded catalog and executes only the catalog's fixed official command arguments; discovered or user-supplied paths are never passed to a command. Manual-only caches are never modified and return their cleanup hint instead.
 
 ## Architecture
 
@@ -127,7 +139,5 @@ cargo build -p coderlens-cli --release --locked
 
 ## Future work
 
-- Global cache commands (`coderlens caches list`, `coderlens caches clean <ID>`) using the same allowlisted-command restrictions as the desktop app.
 - Debian packaging or static/musl builds if demand exists; the current release asset is a glibc x86_64 tarball.
-- An automated end-to-end Ctrl-C subprocess test; cancellation is currently covered by core scanner tests and a pre-cancelled token CLI unit test.
-- Decide whether per-item failures during `cleanup apply` should produce exit code `1`; currently they are reported in the JSON/text result while the command exits `0`.
+- An automated end-to-end OS-signal Ctrl-C subprocess test; cancellation is covered by core scanner tests, a pre-cancelled token CLI unit test, and a deterministic mid-scan CLI test that cancels when progress is written.

@@ -2,7 +2,10 @@ use std::fmt::Write as _;
 
 use coderlens_core::cleanup_manager::{CleanupItemStatus, CleanupResult};
 use coderlens_core::git_explorer::{DirKind, DirectoryNode, RepoHead, ScanResult, TreeEntry};
-use coderlens_core::storage_analyzer::{ArtifactCategory, CleanupSafety, StorageScanResult};
+use coderlens_core::storage_analyzer::{
+    ArtifactCategory, CleanupSafety, GlobalCache, GlobalCacheCleanResult, GlobalCacheCleanupKind,
+    StorageScanResult,
+};
 
 pub fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -270,9 +273,52 @@ fn cleanup_status_label(status: CleanupItemStatus) -> &'static str {
     }
 }
 
+pub fn render_caches_list(caches: &[GlobalCache]) -> String {
+    let mut out = String::new();
+    if caches.is_empty() {
+        let _ = writeln!(out, "Global caches: none");
+        return out;
+    }
+
+    let _ = writeln!(out, "Global caches ({}):", caches.len());
+    for cache in caches {
+        let _ = writeln!(
+            out,
+            "  {} [{}] {}: {} ({})",
+            format_bytes(cache.size_bytes),
+            cleanup_kind_label(cache.cleanup_kind),
+            format!("{:?}", cache.ecosystem).to_lowercase(),
+            cache.name,
+            cache.id
+        );
+        let _ = writeln!(out, "    path: {}", cache.path);
+        let _ = writeln!(out, "    files: {}", cache.file_count);
+        let _ = writeln!(out, "    description: {}", cache.description);
+        if let Some(hint) = &cache.cleanup_hint {
+            let _ = writeln!(out, "    cleanup hint: {hint}");
+        }
+    }
+    out
+}
+
+fn cleanup_kind_label(kind: GlobalCacheCleanupKind) -> &'static str {
+    match kind {
+        GlobalCacheCleanupKind::OfficialCommand => "official command",
+        GlobalCacheCleanupKind::Manual => "manual",
+    }
+}
+
+pub fn render_cache_clean(result: &GlobalCacheCleanResult) -> String {
+    format!(
+        "Cache: {} ({})\nMessage: {}\n",
+        result.name, result.id, result.message
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coderlens_core::storage_analyzer::Ecosystem;
 
     #[test]
     fn formats_byte_sizes() {
@@ -281,5 +327,52 @@ mod tests {
         assert_eq!(format_bytes(1024), "1.0 KiB");
         assert_eq!(format_bytes(1536), "1.5 KiB");
         assert_eq!(format_bytes(1024 * 1024), "1.0 MiB");
+    }
+
+    #[test]
+    fn renders_global_cache_lists() {
+        let caches = vec![
+            GlobalCache {
+                id: "npm-cache".to_string(),
+                name: "npm cache".to_string(),
+                ecosystem: Ecosystem::JavaScript,
+                path: "/home/user/.npm".to_string(),
+                size_bytes: 1024,
+                file_count: 12,
+                description: "Downloaded npm packages.".to_string(),
+                cleanup_kind: GlobalCacheCleanupKind::OfficialCommand,
+                cleanup_hint: None,
+            },
+            GlobalCache {
+                id: "yarn-cache".to_string(),
+                name: "Yarn cache".to_string(),
+                ecosystem: Ecosystem::JavaScript,
+                path: "/home/user/.cache/yarn".to_string(),
+                size_bytes: 2048,
+                file_count: 3,
+                description: "Yarn package cache.".to_string(),
+                cleanup_kind: GlobalCacheCleanupKind::Manual,
+                cleanup_hint: Some("Run yarn cache clean.".to_string()),
+            },
+        ];
+
+        let text = render_caches_list(&caches);
+        assert!(text.contains("Global caches (2):"));
+        assert!(text.contains("1.0 KiB [official command] javascript: npm cache (npm-cache)"));
+        assert!(text.contains("2.0 KiB [manual] javascript: Yarn cache (yarn-cache)"));
+        assert!(text.contains("cleanup hint: Run yarn cache clean."));
+        assert_eq!(render_caches_list(&[]), "Global caches: none\n");
+    }
+
+    #[test]
+    fn renders_global_cache_clean_results() {
+        let result = GlobalCacheCleanResult {
+            id: "npm-cache".to_string(),
+            name: "npm cache".to_string(),
+            message: "Cleaned npm cache using npm.".to_string(),
+        };
+        let text = render_cache_clean(&result);
+        assert!(text.contains("Cache: npm cache (npm-cache)"));
+        assert!(text.contains("Message: Cleaned npm cache using npm."));
     }
 }
