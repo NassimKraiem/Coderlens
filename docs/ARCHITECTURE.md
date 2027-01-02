@@ -4,7 +4,7 @@ Coderlens is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git,
 
 ## Workspace layout
 
-The repository is a Cargo workspace rooted at `Cargo.toml`; `Cargo.lock` and build output live at the repository root. `src-tauri/` contains the desktop Tauri shell, whose executable target and `mainBinaryName` are `coderlens-desktop`; its feature modules are thin adapters that manage Tauri state, spawn blocking work, and emit events. `crates/coderlens-core` contains the shared pure-Rust models, Git and storage scanners, cleanup safety engine, and progress/cancellation helpers, with no Tauri dependency. `crates/coderlens-cli` is the placeholder for the planned Linux CLI; see [CLI_PLAN.md](CLI_PLAN.md).
+The repository is a Cargo workspace rooted at `Cargo.toml`; `Cargo.lock` and build output live at the repository root. `src-tauri/` contains the desktop Tauri shell, whose executable target and `mainBinaryName` are `coderlens-desktop`; its feature modules are thin adapters that manage Tauri state, spawn blocking work, and emit events. `crates/coderlens-core` contains the shared pure-Rust models, Git and storage scanners, cleanup safety engine, and progress/cancellation helpers, with no Tauri dependency. `crates/coderlens-cli` builds the headless `coderlens` CLI over `coderlens-core` with Git, storage, and cleanup commands; see [CLI_PLAN.md](CLI_PLAN.md).
 
 ## High-level flows
 

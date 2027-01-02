@@ -10,5 +10,11 @@ name = "coderlens"
 path = "src/main.rs"
 
 [dependencies]
+clap = { workspace = true }
 coderlens-core = { path = "../coderlens-core" }
 ctrlc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

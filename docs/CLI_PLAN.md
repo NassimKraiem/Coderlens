@@ -1,6 +1,6 @@
 # Linux CLI Mode Plan
 
-Status: **Phases 1-3 implemented; Phases 4-5 planned.**
+Status: **Phases 1-4 implemented; Phase 5 planned.**
 
 ## Goal
 
@@ -186,7 +186,7 @@ coderlens cleanup apply /srv/project --path /srv/project/target --yes
 - Add a cancel signal handler in the CLI that maps to the same `AtomicBool` mechanism.
 - Add tests for cancellation and preview/apply parity.
 
-### Phase 4: Implement the CLI
+### Phase 4: Implement the CLI (completed)
 
 - Add `clap` and JSON/text renderers.
 - Implement the command surface above using only `coderlens-core`.
