@@ -1,6 +1,6 @@
 [package]
 name = "coderlens"
-version = "0.1.0"
+version = "0.1.1"
 description = "Desktop workspace explorer for Git repositories, storage analysis, and safe cleanup"
 authors = ["Coderlens contributors"]
 edition = "2021"
