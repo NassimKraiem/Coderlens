@@ -1,8 +1,11 @@
 use tauri::{AppHandle, Manager};
 
+use coderlens_core::storage_analyzer::{
+    GlobalCache, GlobalCacheCleanResult, StorageScanOptions, StorageScanResult,
+};
+
 use crate::app::state::StorageTaskState;
 
-use super::models::{GlobalCache, GlobalCacheCleanResult, StorageScanOptions, StorageScanResult};
 use super::service;
 
 #[tauri::command]

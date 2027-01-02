@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::shared::fs as shared_fs;
@@ -34,7 +35,7 @@ pub fn default_ignored_directories() -> Vec<String> {
 pub fn scan(
     root: &Path,
     options: &ScanOptions,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     on_progress: &mut dyn FnMut(Progress),
 ) -> Result<ScanResult, String> {
     let root = shared_fs::absolute_path(root)?;
@@ -51,7 +52,7 @@ pub fn scan(
     let mut scanner = Scanner {
         ignored,
         include_files: options.include_files,
-        cancel,
+        cancel: cancel.as_ref(),
         on_progress,
         cancelled: false,
         stats: ScanStats::default(),
@@ -350,7 +351,13 @@ mod tests {
     }
 
     fn run_scan(root: &Path, options: &ScanOptions) -> ScanResult {
-        scan(root, options, &AtomicBool::new(false), &mut |_| {}).expect("scan should succeed")
+        scan(
+            root,
+            options,
+            &Arc::new(AtomicBool::new(false)),
+            &mut |_| {},
+        )
+        .expect("scan should succeed")
     }
 
     fn find<'a>(node: &'a DirectoryNode, path: &Path) -> Option<&'a DirectoryNode> {
@@ -684,7 +691,7 @@ mod tests {
     fn cancelled_scan_returns_partial_result() {
         let fixture = Fixture::new("workspace");
         fixture.repo("alpha", "main");
-        let cancel = AtomicBool::new(true);
+        let cancel = Arc::new(AtomicBool::new(true));
 
         let result = scan(&fixture.root, &ScanOptions::default(), &cancel, &mut |_| {})
             .expect("scan should succeed");
@@ -693,6 +700,26 @@ mod tests {
         assert_eq!(result.stats.directories, 1);
         assert!(result.tree.children.is_empty());
         assert_eq!(result.tree.kind, DirKind::NotRepository);
+    }
+
+    #[test]
+    fn cancels_when_token_is_signaled_during_scan() {
+        let fixture = Fixture::new("workspace");
+        fixture.repo("alpha", "main");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&cancel);
+        let mut updates = 0;
+
+        let result = scan(&fixture.root, &ScanOptions::default(), &cancel, &mut |_| {
+            updates += 1;
+            signal.store(true, Ordering::Relaxed);
+        })
+        .expect("scan should succeed");
+
+        assert!(result.cancelled);
+        assert_eq!(updates, 1);
+        assert_eq!(result.stats.directories, 1);
+        assert!(result.tree.children.is_empty());
     }
 
     #[test]
@@ -705,7 +732,7 @@ mod tests {
         scan(
             &fixture.root,
             &ScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |progress| updates.push(progress),
         )
         .expect("scan should succeed");
@@ -724,7 +751,7 @@ mod tests {
         let error = scan(
             &missing,
             &ScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |_| {},
         )
         .expect_err("missing root should fail");
@@ -735,7 +762,7 @@ mod tests {
         let error = scan(
             &file,
             &ScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |_| {},
         )
         .expect_err("file root should fail");

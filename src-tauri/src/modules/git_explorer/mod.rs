@@ -1,8 +1,5 @@
-//! Git Explorer feature: classifies a directory tree by Git repository
-//! membership, inspects repositories and exposes scan/init commands.
+//! Git Explorer desktop adapter: runs shared core scans through Tauri with
+//! task cancellation state and progress events.
 
 pub mod commands;
-mod git;
-mod models;
-mod scanner;
 mod service;

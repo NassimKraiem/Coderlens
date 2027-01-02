@@ -1,6 +1,7 @@
 use tauri::AppHandle;
 
-use super::models::CleanupResult;
+use coderlens_core::cleanup_manager::CleanupResult;
+
 use super::service;
 
 #[tauri::command]

@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::shared::fs as shared_fs;
@@ -18,7 +19,7 @@ const MAX_ISSUES: usize = 100;
 pub fn scan(
     root: &Path,
     options: &StorageScanOptions,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     on_progress: &mut dyn FnMut(StorageProgress),
 ) -> Result<StorageScanResult, String> {
     let root = shared_fs::absolute_path(root)?;
@@ -40,7 +41,7 @@ pub fn scan(
     let started = Instant::now();
     let mut scanner = Scanner {
         ignored,
-        cancel,
+        cancel: cancel.as_ref(),
         on_progress,
         cancelled: false,
         stats: StorageScanStats::default(),
@@ -485,7 +486,7 @@ mod tests {
         scan(
             root,
             &StorageScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |_| {},
         )
         .expect("scan")
@@ -609,7 +610,7 @@ mod tests {
             &StorageScanOptions {
                 additional_ignored: vec!["VENDOR".to_string(), " ".to_string()],
             },
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |_| {},
         )
         .expect("scan");
@@ -658,7 +659,7 @@ mod tests {
         let fixture = Fixture::new();
         fixture.write("project/package.json", b"{}");
         fixture.write("project/node_modules/x.js", b"x");
-        let cancel = AtomicBool::new(true);
+        let cancel = Arc::new(AtomicBool::new(true));
 
         let result = scan(
             &fixture.root,
@@ -674,6 +675,32 @@ mod tests {
     }
 
     #[test]
+    fn cancels_when_token_is_signaled_during_scan() {
+        let fixture = Fixture::new();
+        fixture.write("project/package.json", b"{}");
+        fixture.write("project/node_modules/x.js", b"x");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&cancel);
+        let mut updates = 0;
+
+        let result = scan(
+            &fixture.root,
+            &StorageScanOptions::default(),
+            &cancel,
+            &mut |_| {
+                updates += 1;
+                signal.store(true, Ordering::Relaxed);
+            },
+        )
+        .expect("scan");
+
+        assert!(result.cancelled);
+        assert_eq!(updates, 1);
+        assert!(result.artifacts.is_empty());
+        assert_eq!(result.stats.directories_scanned, 1);
+    }
+
+    #[test]
     fn emits_progress_with_bytes_and_paths() {
         let fixture = Fixture::new();
         fixture.write("project/package.json", b"{}");
@@ -684,7 +711,7 @@ mod tests {
         scan(
             &fixture.root,
             &StorageScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |progress| updates.push(progress),
         )
         .expect("scan");
@@ -725,7 +752,7 @@ mod tests {
         let error = scan(
             &missing,
             &StorageScanOptions::default(),
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             &mut |_| {},
         )
         .expect_err("missing root");

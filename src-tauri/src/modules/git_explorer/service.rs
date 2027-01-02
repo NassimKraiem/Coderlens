@@ -1,21 +1,16 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+use coderlens_core::git_explorer::{init_repository, scan, Progress, ScanOptions, ScanResult};
+use coderlens_core::shared::progress::ProgressReporter;
+
 use crate::app::state::TaskState;
-use crate::shared::progress::Throttle;
-
-use super::git;
-use super::models::{Progress, ScanOptions, ScanResult};
-use super::scanner;
-
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
 
 /// Runs a Git tree scan on a blocking worker thread, emitting throttled
 /// `scan-progress` events and honouring cancellation.
-pub async fn scan(
+pub async fn scan_directory(
     app: AppHandle,
     root: String,
     options: ScanOptions,
@@ -25,13 +20,13 @@ pub async fn scan(
     let progress_app = app.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut throttle = Throttle::new(PROGRESS_INTERVAL);
-        let mut on_progress = |progress: Progress| {
-            if throttle.ready() {
-                let _ = progress_app.emit("scan-progress", progress);
-            }
+        let mut emit_progress = |progress: Progress| {
+            let _ = progress_app.emit("scan-progress", progress);
         };
-        scanner::scan(Path::new(&root), &options, &cancel, &mut on_progress)
+        let mut reporter = ProgressReporter::new(&mut emit_progress);
+        scan(Path::new(&root), &options, &cancel, &mut |progress| {
+            reporter.report(progress)
+        })
     })
     .await
     .map_err(|err| format!("Scan task failed: {err}"))?;
@@ -41,10 +36,6 @@ pub async fn scan(
 }
 
 /// Initializes a Git repository in an existing directory.
-pub fn init_repository(path: &str) -> Result<(), String> {
-    let target = Path::new(path);
-    if !target.is_dir() {
-        return Err(format!("Not a directory: {path}"));
-    }
-    git::init_repository(target)
+pub fn init_repository_at(path: &str) -> Result<(), String> {
+    init_repository(Path::new(path))
 }
