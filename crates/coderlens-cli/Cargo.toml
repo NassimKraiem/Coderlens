@@ -11,3 +11,4 @@ path = "src/main.rs"
 
 [dependencies]
 coderlens-core = { path = "../coderlens-core" }
+ctrlc = { workspace = true }

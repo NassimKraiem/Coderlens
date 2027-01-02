@@ -1,6 +1,6 @@
 # Linux CLI Mode Plan
 
-Status: **Phase 1 (workspace and naming migration) implemented; Phases 2-5 planned.**
+Status: **Phases 1-3 implemented; Phases 4-5 planned.**
 
 ## Goal
 
@@ -172,14 +172,14 @@ coderlens cleanup apply /srv/project --path /srv/project/target --yes
 - Update release workflow staging paths, README download/build references, smoke-test commands, and docs for the renamed desktop executable.
 - Product branding and installer filenames remain unchanged.
 
-### Phase 2: Extract core without behavior changes
+### Phase 2: Extract core without behavior changes (completed)
 
 - Move detection/scanner/cleanup logic and tests into `coderlens-core`.
 - Remove Tauri imports from core modules.
 - Make desktop service wrappers thin adapters that emit events and manage Tauri state.
 - Verify existing frontend commands still return identical payloads and existing tests pass.
 
-### Phase 3: Decouple progress and cancellation
+### Phase 3: Decouple progress and cancellation (completed)
 
 - Replace Tauri-specific scan orchestration in core-facing services with core functions accepting cancellation tokens and progress callbacks.
 - Keep throttling behavior and progress payloads in core; keep event emission in `src-tauri`.

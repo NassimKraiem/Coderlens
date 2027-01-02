@@ -1,20 +1,16 @@
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::app::state::StorageTaskState;
-use crate::shared::progress::Throttle;
-
-use super::models::{
-    GlobalCache, GlobalCacheCleanResult, StorageProgress, StorageScanOptions, StorageScanResult,
+use coderlens_core::shared::progress::ProgressReporter;
+use coderlens_core::storage_analyzer::{
+    global_caches, scan as scan_storage, GlobalCache, GlobalCacheCleanResult, StorageProgress,
+    StorageScanOptions, StorageScanResult,
 };
-use super::scanner;
-use super::{global_caches, models};
 
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
+use crate::app::state::StorageTaskState;
 
 /// Runs a storage scan on a blocking worker, emitting throttled
 /// `storage-scan-progress` events and honouring cancellation.
@@ -28,13 +24,13 @@ pub async fn scan(
     let progress_app = app.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut throttle = Throttle::new(PROGRESS_INTERVAL);
-        let mut on_progress = |progress: StorageProgress| {
-            if throttle.ready() {
-                let _ = progress_app.emit("storage-scan-progress", progress);
-            }
+        let mut emit_progress = |progress: StorageProgress| {
+            let _ = progress_app.emit("storage-scan-progress", progress);
         };
-        scanner::scan(Path::new(&root), &options, &cancel, &mut on_progress)
+        let mut reporter = ProgressReporter::new(&mut emit_progress);
+        scan_storage(Path::new(&root), &options, &cancel, &mut |progress| {
+            reporter.report(progress)
+        })
     })
     .await
     .map_err(|err| format!("Storage scan task failed: {err}"))?;
@@ -47,10 +43,10 @@ pub async fn scan(
 /// disturbing an in-flight main workspace scan.
 pub async fn analyze_repository(root: String) -> Result<StorageScanResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let cancel = AtomicBool::new(false);
-        scanner::scan(
+        let cancel = Arc::new(AtomicBool::new(false));
+        scan_storage(
             Path::new(&root),
-            &models::StorageScanOptions::default(),
+            &StorageScanOptions::default(),
             &cancel,
             &mut |_| {},
         )

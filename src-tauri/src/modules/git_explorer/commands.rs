@@ -1,9 +1,10 @@
 use tauri::{AppHandle, Manager};
 
+use coderlens_core::git_explorer::{default_ignored_directories, ScanOptions, ScanResult};
+
 use crate::app::state::TaskState;
 
-use super::models::{ScanOptions, ScanResult};
-use super::{scanner, service};
+use super::service;
 
 #[tauri::command]
 pub async fn scan_directory(
@@ -11,7 +12,7 @@ pub async fn scan_directory(
     options: ScanOptions,
     app: AppHandle,
 ) -> Result<ScanResult, String> {
-    service::scan(app, root, options).await
+    service::scan_directory(app, root, options).await
 }
 
 #[tauri::command]
@@ -21,10 +22,10 @@ pub fn cancel_scan(app: AppHandle) {
 
 #[tauri::command]
 pub fn get_default_ignored_dirs() -> Vec<String> {
-    scanner::default_ignored_directories()
+    default_ignored_directories()
 }
 
 #[tauri::command]
 pub fn init_git(path: String) -> Result<(), String> {
-    service::init_repository(&path)
+    service::init_repository_at(&path)
 }

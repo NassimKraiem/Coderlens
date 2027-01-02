@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::shared::fs;
+use coderlens_core::shared::fs;
 
 #[cfg(target_os = "windows")]
 fn open_in_file_manager(target: &Path) -> Result<(), String> {
@@ -57,7 +57,7 @@ fn launch_vscode(target: &Path) -> Result<(), String> {
     let output = cmd
         .output()
         .map_err(|err| format!("Could not launch VS Code: {err}"))?;
-    crate::shared::process::check_launch(
+    coderlens_core::shared::process::check_launch(
         "VS Code",
         &output,
         "Make sure VS Code is installed and its `bin` folder is on PATH.",
@@ -75,7 +75,7 @@ fn launch_vscode(target: &Path) -> Result<(), String> {
                 "Could not launch VS Code (`code`): {err}. Make sure VS Code is installed and the `code` command is on PATH."
             )
         })?;
-    crate::shared::process::check_launch(
+    coderlens_core::shared::process::check_launch(
         "VS Code",
         &output,
         "Make sure the `code` command is on PATH.",

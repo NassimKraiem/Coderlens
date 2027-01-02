@@ -45,7 +45,7 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: . -> target
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -96,13 +96,13 @@ jobs:
         run: npm run lint
 
       - name: Check Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+        run: cargo fmt --all --check
 
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Backend tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+        run: cargo test --workspace --locked
 
       - name: Build app and installers
         run: npm run tauri build -- --bundles ${{ matrix.bundles }}

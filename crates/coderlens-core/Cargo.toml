@@ -6,3 +6,7 @@ description = "Shared Git, storage analysis, and cleanup logic for CoderLens"
 publish = false
 
 [dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
