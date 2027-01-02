@@ -1,0 +1,13 @@
+[package]
+name = "coderlens-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Command-line interface for CoderLens"
+publish = false
+
+[[bin]]
+name = "coderlens"
+path = "src/main.rs"
+
+[dependencies]
+coderlens-core = { path = "../coderlens-core" }

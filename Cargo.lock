@@ -310,6 +310,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "coderlens-cli"
+version = "0.1.0"
+dependencies = [
+ "coderlens-core",
+]
+
+[[package]]
+name = "coderlens-core"
+version = "0.1.0"
+
+[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"

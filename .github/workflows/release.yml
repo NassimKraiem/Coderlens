@@ -114,9 +114,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $assets = 'release-assets'
           New-Item -ItemType Directory -Path $assets -Force | Out-Null
-          Copy-Item 'src-tauri/target/release/coderlens.exe' "$assets/coderlens.exe" -ErrorAction Stop
-          Copy-Item 'src-tauri/target/release/bundle/msi/*.msi' $assets -ErrorAction Stop
-          Copy-Item 'src-tauri/target/release/bundle/nsis/*.exe' $assets -ErrorAction Stop
+          Copy-Item 'target/release/coderlens-desktop.exe' "$assets/coderlens-desktop.exe" -ErrorAction Stop
+          Copy-Item 'target/release/bundle/msi/*.msi' $assets -ErrorAction Stop
+          Copy-Item 'target/release/bundle/nsis/*.exe' $assets -ErrorAction Stop
           Get-ChildItem $assets | Select-Object Name, Length
 
       - name: Stage Linux release assets
@@ -124,8 +124,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p release-assets
-          cp src-tauri/target/release/bundle/deb/*.deb release-assets/
-          cp src-tauri/target/release/bundle/appimage/*.AppImage release-assets/
+          cp target/release/bundle/deb/*.deb release-assets/
+          cp target/release/bundle/appimage/*.AppImage release-assets/
           ls -lh release-assets
 
       - name: Upload workflow artifacts
@@ -169,14 +169,14 @@ jobs:
           prerelease: false
           generate_release_notes: true
           body: |
-            Coderlens is a desktop workspace explorer for Git repositories, storage analysis, and guarded cleanup.
+            CoderLens is a desktop workspace explorer for Git repositories, storage analysis, and guarded cleanup.
 
             ### Downloads
 
             **Windows**
             - `Coderlens_<version>_x64-setup.exe` - recommended installer (NSIS)
             - `Coderlens_<version>_x64_en-US.msi` - MSI installer
-            - `coderlens.exe` - standalone portable executable (requires WebView2, included on Windows 10/11)
+            - `coderlens-desktop.exe` - standalone portable executable (requires WebView2, included on Windows 10/11)
 
             **Linux**
             - `Coderlens_<version>_amd64.AppImage` - portable app; `chmod +x` and run

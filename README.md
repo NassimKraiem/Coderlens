@@ -78,7 +78,7 @@ Available packages:
 
 - **NSIS installer:** `Coderlens_<version>_x64-setup.exe`
 - **MSI installer:** `Coderlens_<version>_x64_en-US.msi`
-- **Standalone executable:** `coderlens.exe` for portable use.
+- **Standalone executable:** `coderlens-desktop.exe` for portable use.
 
 The standalone executable requires the WebView2 runtime. It is included with current Windows 10 and Windows 11 installations.
 
@@ -174,6 +174,7 @@ For architecture, detection rules, and implementation details, see the documenta
 - [Architecture](docs/ARCHITECTURE.md) — application modules and data flow.
 - [Git detection](docs/GIT_DETECTION.md) — Git directory classification and detection rules.
 - [Storage detection](docs/STORAGE_DETECTION.md) — artifact detection rules, cleanup safety, and global cache behavior.
+- [CLI plan](docs/CLI_PLAN.md) — planned Linux CLI and workspace split.
 - [TODO](TODO.md) — known follow-up work.
 
 ---

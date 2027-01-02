@@ -2,6 +2,10 @@
 
 Coderlens is a modular monolith: a Rust backend (Tauri v2) owns filesystem, Git, cleanup, and OS integration; a React frontend renders three feature modules inside an application shell. The implemented features are **Git Explorer**, **Storage Analyzer**, and **Cleanup Manager**. Storage Analyzer and Cleanup Manager share a workspace selection through a feature-level provider, while Git Explorer remains independent. Async scan and cache data use a shared in-memory snapshot engine with typed invalidation, described under [Frontend snapshots and invalidation](#frontend-snapshots-and-invalidation).
 
+## Workspace layout
+
+The repository is a Cargo workspace rooted at `Cargo.toml`; `Cargo.lock` and build output live at the repository root. `src-tauri/` contains the desktop Tauri application, whose executable target and `mainBinaryName` are `coderlens-desktop`. `crates/coderlens-core` and `crates/coderlens-cli` are workspace placeholders for the planned shared core and Linux CLI; see [CLI_PLAN.md](CLI_PLAN.md).
+
 ## High-level flows
 
 ### Git Explorer
@@ -247,7 +251,7 @@ Tailwind CSS v4 with shadcn-style CSS variables (zinc palette), class-based dark
 
 | Job | Runner | Output |
 | --- | --- | --- |
-| `build` (Windows) | `windows-latest` | `coderlens.exe`, MSI installer, NSIS setup executable |
+| `build` (Windows) | `windows-latest` | `coderlens-desktop.exe`, MSI installer, NSIS setup executable |
 | `build` (Linux) | `ubuntu-22.04` | `.deb` package, `.AppImage` |
 | `release` | `ubuntu-latest` | Downloads both artifact sets, generates `SHA256SUMS.txt`, and creates one draft GitHub Release with install/safety notes |
 
